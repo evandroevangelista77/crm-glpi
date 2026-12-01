@@ -53,7 +53,7 @@ $maxTicket = (int) $DB->request(['SELECT' => ['MAX' => 'id AS m'], 'FROM' => 'gl
 // ---------------------------------------------------------------- registro e separação de assuntos
 $reg = Assistente::registration();
 $ok('registro: assunto próprio "crm", aberto antes dos outros e com exemplos', $reg['key'] === 'crm' && $reg['subject'] === 'crm' && !empty($reg['first']) && is_callable($reg['answer']) && is_callable($reg['claims']) && count($reg['examples']()) === 2);
-$ok('base: pelo menos 70 perguntas em 13 grupos', count(Assistente::topics()) >= 70 && count(Assistente::GROUPS) === 13);
+$ok('base: pelo menos 95 perguntas em 19 grupos', count(Assistente::topics()) >= 95 && count(Assistente::GROUPS) === 19);
 $groupsUsed = array_unique(array_column(Assistente::topics(), 0));
 $ok('base: todos os grupos têm perguntas e nenhum grupo desconhecido', !array_diff(array_keys(Assistente::GROUPS), $groupsUsed) && !array_diff($groupsUsed, array_keys(Assistente::GROUPS)));
 $bad = [];

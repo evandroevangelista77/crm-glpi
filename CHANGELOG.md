@@ -5,6 +5,7 @@
 - **Compatível com o Office 365**: botão *Adicionar ao Outlook (Microsoft 365)* e download `.ics` em cada atividade (o contato vai como convidado); assinatura do calendário pessoal no Outlook (instruções na Agenda); e-mail pelo Microsoft 365 (SMTP `smtp.office365.com` ou OAuth Azure, configurado no GLPI) com o e-mail do vendedor em *Responder para*; nova aba **Microsoft 365** em Automações e modelos (situação do e-mail, passo a passo e e-mail de teste); importação e exportação em **Excel (.xlsx)** além de CSV, com modelo em Excel.
 - **Chave geral dos avisos** (Configurações → Alertas → *Avisos ligados*): desligada, o CRM não toca som, não abre pop-up, não envia e-mail de atribuição, não cria lembretes de atividade nem aciona o Escalations; o histórico continua sendo registrado. Os avisos continuam ligados em instalações novas.
 - Teste `tests/office011.php`.
+- **Assistente do CRM** ensina as funcionalidades da 0.11 (atividades e agenda, propostas e aceite online, contas e importação, automações, roleta, campanhas, metas, análise do funil, Microsoft 365, celular, IA) e avisa da chave geral de avisos; testes em `tests/assistente011.php`.
 
 ## 0.11.0
 
