@@ -6,6 +6,7 @@ use GlpiPlugin\Crm\Ata;
 use GlpiPlugin\Crm\Documento;
 use GlpiPlugin\Crm\Etapa;
 use GlpiPlugin\Crm\Historico;
+use GlpiPlugin\Crm\Item;
 use GlpiPlugin\Crm\Lead;
 use GlpiPlugin\Crm\Mensagem;
 use GlpiPlugin\Crm\Notifications;
@@ -55,6 +56,10 @@ function plugin_crm_install(): bool
             `interest` varchar(20) NOT NULL DEFAULT 'outro', `temperature` varchar(10) NOT NULL DEFAULT 'morno', `status` varchar(15) NOT NULL DEFAULT 'novo', `notes` text,
             `conversas_id` $int, `users_id_attendant` $int, `date_creation` timestamp NULL DEFAULT NULL, `date_mod` timestamp NULL DEFAULT NULL,
             PRIMARY KEY (`id`), KEY `event_id` (`event_id`), KEY `status` (`status`), KEY `email` (`email`)",
+        // 0.9.0: itens da proposta (SKU do Catálogo de SKUs, quando ativo)
+        Item::getTable() => "`id` int $sign NOT NULL AUTO_INCREMENT, `plugin_crm_conversas_id` $int, `sku` varchar(17) DEFAULT NULL, `description` varchar(255) NOT NULL,
+            `quantity` decimal(12,2) NOT NULL DEFAULT 1, `unit` varchar(40) DEFAULT NULL, `unit_price` decimal(14,2) NOT NULL DEFAULT 0, `date_creation` timestamp NULL DEFAULT NULL,
+            PRIMARY KEY (`id`), KEY `conversa` (`plugin_crm_conversas_id`), KEY `sku` (`sku`)",
         Ata::getTable() => "`id` int $sign NOT NULL AUTO_INCREMENT, `plugin_crm_conversas_id` $int, `meeting_date` datetime DEFAULT NULL, `kind` varchar(12) NOT NULL DEFAULT 'presencial',
             `title` varchar(255) NOT NULL, `participants` varchar(500) DEFAULT NULL, `summary` mediumtext, `decisions` text, `duration_min` int NOT NULL DEFAULT 0,
             `plugin_crm_documentos_id` $int, `users_id` $int, `date_creation` timestamp NULL DEFAULT NULL,
@@ -123,6 +128,12 @@ function plugin_crm_install(): bool
         $DB->insert($stages, ['name' => Etapa::RENEGOTIATION, 'rank' => 65, 'is_active' => 1, 'kind' => 'negociacao', 'probability' => 60, 'scope' => 'all']);
     }
 
+    // 0.8.0: dados do contrato (usados pelo Customer 360 ao fechar a venda)
+    $add($c, 'contract_type', "varchar(10) NOT NULL DEFAULT 'novo' AFTER `ciclo_id`");
+    $add($c, 'contract_start', 'date DEFAULT NULL AFTER `contract_type`');
+    $add($c, 'contract_months', 'int NOT NULL DEFAULT 0 AFTER `contract_start`');
+    $add($c, 'contract_notice', 'int NOT NULL DEFAULT 0 AFTER `contract_months`');
+
     // 0.4.0: oportunidades que já existiam ganham um primeiro registro no histórico de etapas
     $DB->doQuery('INSERT INTO `' . Historico::getTable() . '` (`plugin_crm_conversas_id`, `from_etapas_id`, `plugin_crm_etapas_id`, `users_id`, `date`) '
         . 'SELECT c.`id`, 0, c.`plugin_crm_etapas_id`, 0, COALESCE(c.`date_creation`, NOW()) FROM `' . Conversa::getTable() . '` c '
@@ -158,6 +169,20 @@ function plugin_crm_install(): bool
     unset($_SESSION['glpimenu']);
 
     Notifications::install();
+    // Central de Ajuda: liga o assunto CRM no assistente uma vez (depois o administrador decide em Configuração → "O assistente conversa com")
+    try {
+        if (class_exists(\GlpiPlugin\Ajuda\Settings::class) && Settings::get('assist_on') !== '1') {
+            $keys = array_filter(array_map('trim', explode(',', \GlpiPlugin\Ajuda\Settings::get('assist_plugins'))));
+            if (!in_array('crm', $keys, true)) {
+                $keys[] = 'crm';
+                \GlpiPlugin\Ajuda\Settings::set(['assist_plugins' => implode(',', $keys)]);
+            }
+            Settings::set(['assist_on' => '1']);
+        }
+    } catch (\Throwable $e) {
+        // sem a Central de Ajuda, segue sem o assistente
+    }
+
     return true;
 }
 
@@ -165,11 +190,11 @@ function plugin_crm_uninstall(): bool
 {
     global $DB;
     Notifications::uninstall();
-    foreach ([Mensagem::getTable(), Conversa::getTable(), Etapa::getTable(), Alerta::getTable(), Preferencia::getTable(), Documento::getTable(), Historico::getTable(), Ata::getTable(), Lead::getTable()] as $table) {
+    foreach ([Mensagem::getTable(), Conversa::getTable(), Etapa::getTable(), Alerta::getTable(), Preferencia::getTable(), Documento::getTable(), Historico::getTable(), Ata::getTable(), Lead::getTable(), Item::getTable()] as $table) {
         $DB->dropTable($table, true);
     }
     $DB->delete('glpi_logs', ['itemtype' => Conversa::class]);
-    Config::deleteConfigurationValues(Settings::CONTEXT, ['webhook_secret', 'sla_minutes', 'popup_seconds', 'gateway_url', 'alert_rules', 'idle_checked_at', 'ask_cycle', 'auto_cycle', 'esteira_v3']);
+    Config::deleteConfigurationValues(Settings::CONTEXT, ['webhook_secret', 'sla_minutes', 'popup_seconds', 'gateway_url', 'alert_rules', 'idle_checked_at', 'ask_cycle', 'auto_cycle', 'esteira_v3', 'assist_on']);
     ProfileRight::deleteProfileRights([Conversa::$rightname]);
     unset($_SESSION['glpimenu']);
     return true;

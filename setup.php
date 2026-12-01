@@ -13,7 +13,7 @@ use GlpiPlugin\Crm\Conversa;
 use GlpiPlugin\Crm\Dashboard;
 use GlpiPlugin\Crm\Menu;
 
-define('PLUGIN_CRM_VERSION', '0.7.0');
+define('PLUGIN_CRM_VERSION', '0.10.0');
 define('PLUGIN_CRM_MIN_GLPI', '11.0.0');
 define('PLUGIN_CRM_MAX_GLPI', '12.0.99');
 
@@ -43,6 +43,10 @@ function plugin_init_crm(): void
     $PLUGIN_HOOKS[Hooks::ADD_CSS]['crm']        = ['css/crm.css'];
     // alertas sonoros e pop-up em qualquer tela do GLPI
     $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT]['crm'] = ['js/alertas.js'];
+
+    // Central de Ajuda (assistente): o CRM é um assunto próprio. Nas telas do CRM o assistente responde só sobre CRM
+    // (oportunidades, funil, leads e clientes fechados com o ciclo financeiro) e não sabe de chamados. Só age se a Central estiver ativa.
+    $PLUGIN_HOOKS['ajuda_assist']['crm'] = fn () => \GlpiPlugin\Crm\Assistente::registration();
 }
 
 /** Seção "CRM" no menu lateral, logo abaixo de RH (ou de Financeiro, se RH ainda não estiver ativo). */

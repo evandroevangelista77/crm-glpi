@@ -5,6 +5,7 @@ use GlpiPlugin\Crm\Ata;
 use GlpiPlugin\Crm\Conversa;
 use GlpiPlugin\Crm\Documento;
 use GlpiPlugin\Crm\Etapa;
+use GlpiPlugin\Crm\Item;
 use GlpiPlugin\Crm\Menu;
 
 Session::checkLoginUser();
@@ -33,6 +34,24 @@ if (isset($_POST['salvar'])) {
         Session::addMessageAfterRedirect(htmlspecialchars($e->getMessage()), false, ERROR);
     }
     Html::redirect($self);
+}
+
+if (isset($_POST['item_add']) || isset($_POST['item_del'])) {
+    Session::checkCSRF($_POST);
+    try {
+        if (!$edit) {
+            throw new \Glpi\Exception\Http\AccessDeniedHttpException();
+        }
+        if (isset($_POST['item_add'])) {
+            Item::addTo($conversa->fields, $_POST);
+            Session::addMessageAfterRedirect('Item adicionado à proposta.', false, INFO);
+        } else {
+            Item::remove($id, (int) ($_POST['item'] ?? 0));
+        }
+    } catch (RuntimeException $e) {
+        Session::addMessageAfterRedirect(htmlspecialchars($e->getMessage()), false, ERROR);
+    }
+    Html::redirect($self . '#itens');
 }
 
 $c = $conversa->fields;
@@ -129,7 +148,7 @@ echo "<div class='row row-cards'><div class='col-lg-8'><form method='post' actio
     . "<div class='col-md-4'><label class='form-label'>Como será contratado</label><select class='form-select' name='negotiation_type'$dis>" . $opts(Conversa::NEGOTIATION, (string) $c['negotiation_type']) . "</select></div>"
     . "<div class='col-md-6'><label class='form-label required'>Nome do contato</label><input class='form-control' name='name' value='" . Menu::e(Conversa::displayName($c)) . "' required$dis></div>"
     . "<div class='col-md-6'><label class='form-label'>" . ($c['client_type'] === 'publico' ? 'Órgão / entidade' : 'Empresa') . "</label><input class='form-control' name='company' value='" . $v('company') . "'$dis></div>"
-    . "<div class='col-md-4'><label class='form-label'>CNPJ</label><input class='form-control' name='cnpj' value='" . $v('cnpj') . "'$dis></div>"
+    . "<div class='col-md-4'><label class='form-label'>CNPJ <span class='text-secondary fw-normal'>(obrigatório para fechar a venda)</span></label><input class='form-control' name='cnpj' value='" . $v('cnpj') . "' placeholder='00.000.000/0000-00' maxlength='20'$dis></div>"
     . "<div class='col-md-4'><label class='form-label'>E-mail</label><input class='form-control' type='email' name='email' value='" . $v('email') . "'$dis></div>"
     . "<div class='col-md-4'><label class='form-label'>Telefone / WhatsApp</label><input class='form-control' name='numero_wa' value='" . $v('numero_wa') . "'$dis></div>"
     . "<div class='col-12'><label class='form-label'>Assunto / necessidade</label><input class='form-control' name='subject' value='" . $v('subject') . "'$dis></div>"
@@ -139,8 +158,56 @@ echo "<div class='row row-cards'><div class='col-lg-8'><form method='post' actio
         ? "<div class='col-md-4'><label class='form-label'>Data da sessão / pregão</label><input class='form-control' type='date' name='session_date' value='" . $v('session_date') . "'$dis></div>"
         . "<div class='col-md-12'><label class='form-label'>Nº do edital</label><input class='form-control' name='edital_number' value='" . $v('edital_number') . "'$dis></div>"
         : Html::hidden('session_date', ['value' => $c['session_date']]) . Html::hidden('edital_number', ['value' => $c['edital_number']]))
+    . "<div class='col-12'><div class='crm-side-title mt-2'>Dados do contrato <span class='text-secondary fw-normal'>(exigidos ao fechar a venda quando o Customer 360 está ativo)</span></div></div>"
+    . "<div class='col-md-3'><label class='form-label'>Tipo do contrato</label><select class='form-select' name='contract_type'$dis>" . $opts(Conversa::CONTRACT_TYPES, (string) ($c['contract_type'] ?? 'novo')) . "</select></div>"
+    . "<div class='col-md-3'><label class='form-label'>Início do contrato</label><input class='form-control' type='date' name='contract_start' value='" . $v('contract_start') . "'$dis></div>"
+    . "<div class='col-md-3'><label class='form-label'>Duração (meses)</label><input class='form-control' type='number' min='0' max='240' name='contract_months' value='" . (int) ($c['contract_months'] ?? 0) . "'$dis></div>"
+    . "<div class='col-md-3'><label class='form-label'>Aviso prévio (dias)</label><input class='form-control' type='number' min='0' max='720' name='contract_notice' value='" . (int) ($c['contract_notice'] ?? 0) . "'$dis></div>"
     . "<div class='col-12'><label class='form-label'>Observações</label><textarea class='form-control' rows='3' name='notes'$dis>" . $v('notes') . "</textarea></div>"
-    . "</div></div>" . ($edit ? "<div class='card-footer text-end'><button class='btn btn-primary'><i class='ti ti-device-floppy me-1'></i>Salvar alterações</button></div>" : '') . "</form></div>";
+    . "</div></div>" . ($edit ? "<div class='card-footer text-end'><button class='btn btn-primary'><i class='ti ti-device-floppy me-1'></i>Salvar alterações</button></div>" : '') . "</form>";
+
+// itens da proposta (SKU do Catálogo de SKUs, quando ativo)
+$items = Item::forConversa($id);
+$catalog = Item::catalog();
+echo "<div class='card mb-3' id='itens'><div class='card-header'><h3 class='card-title'><i class='ti ti-barcode me-2'></i>Itens da proposta (SKU)</h3><div class='ms-auto text-secondary small'>"
+    . ($catalog ? 'SKU do Catálogo de SKUs' : 'texto livre (Catálogo de SKUs não instalado)') . "</div></div>"
+    . "<div class='table-responsive'><table class='table table-vcenter card-table'><thead><tr><th>SKU</th><th>Descrição</th><th class='text-end'>Qtd</th><th>Un.</th><th class='text-end'>Preço unit.</th><th class='text-end'>Total</th><th></th></tr></thead><tbody>";
+foreach ($items as $i) {
+    echo "<tr><td>" . ($i['sku'] ? "<b>" . Menu::e($i['sku']) . "</b>" . Item::badge((string) $i['sku']) : "<span class='text-secondary'>—</span>") . "</td><td>" . Menu::e($i['description']) . "</td><td class='text-end'>"
+        . Menu::e(rtrim(rtrim(number_format((float) $i['quantity'], 2, ',', ''), '0'), ',')) . "</td><td>" . Menu::e($i['unit']) . "</td><td class='text-end'>" . Menu::e(Conversa::money((float) $i['unit_price']))
+        . "</td><td class='text-end fw-bold'>" . Menu::e(Conversa::money((float) $i['quantity'] * (float) $i['unit_price'])) . "</td><td class='text-end'>";
+    if ($edit) {
+        echo "<form method='post' action='" . Menu::e(Menu::page('/front/oportunidade.php')) . "' class='d-inline'>" . Html::hidden('_glpi_csrf_token', ['value' => Session::getNewCSRFToken()]) . Html::hidden('id', ['value' => $id])
+            . Html::hidden('item_del', ['value' => 1]) . Html::hidden('item', ['value' => $i['id']]) . "<button class='btn btn-sm btn-outline-danger' title='Remover'><i class='ti ti-trash'></i></button></form>";
+    }
+    echo "</td></tr>";
+}
+if (!$items) {
+    echo "<tr><td colspan='7' class='text-secondary text-center py-3'>Nenhum item. " . ($catalog ? 'Escolha o SKU do catálogo para a proposta.' : 'Adicione o que está sendo vendido.') . "</td></tr>";
+} else {
+    echo "<tr><td colspan='5' class='text-end text-secondary'>Soma dos itens (vira o valor da oportunidade)</td><td class='text-end fw-bold'>" . Menu::e(Conversa::money(Item::total($id))) . "</td><td></td></tr>";
+}
+echo "</tbody></table></div>";
+if ($edit) {
+    echo "<form method='post' action='" . Menu::e(Menu::page('/front/oportunidade.php')) . "' class='card-body border-top'>" . Html::hidden('_glpi_csrf_token', ['value' => Session::getNewCSRFToken()]) . Html::hidden('id', ['value' => $id])
+        . Html::hidden('item_add', ['value' => 1]) . "<div class='row g-2 align-items-end'>"
+        . "<div class='col-md-3'><label class='form-label'>SKU" . ($catalog ? ' do catálogo' : '') . "</label><input class='form-control' name='sku' list='crm-skus' autocomplete='off' placeholder='" . ($catalog ? 'LS-NET-FTN-A-0001' : 'opcional') . "'></div>"
+        . "<div class='col-md-3'><label class='form-label'>Descrição</label><input class='form-control' name='description' placeholder='" . ($catalog ? 'vem do catálogo' : 'o que está sendo vendido') . "'></div>"
+        . "<div class='col-md-1'><label class='form-label'>Qtd</label><input class='form-control' name='quantity' value='1' inputmode='decimal'></div>"
+        . "<div class='col-md-2'><label class='form-label'>Preço unit. (R$)</label><input class='form-control' name='unit_price' inputmode='decimal' placeholder='0,00'></div>"
+        . "<div class='col-md-1'><label class='form-label'>Un.</label><input class='form-control' name='unit' maxlength='40'></div>"
+        . "<div class='col-md-2'><button class='btn btn-primary w-100'><i class='ti ti-plus me-1'></i>Adicionar</button></div></div>";
+    if ($catalog) {
+        echo "<datalist id='crm-skus'>";
+        foreach (\GlpiPlugin\Skus\Api::search('', 300, true) as $o) {
+            echo "<option value='" . Menu::e($o['code']) . "'>" . Menu::e($o['description']) . "</option>";
+        }
+        echo "</datalist>";
+    }
+    echo "<div class='small text-secondary mt-2'>" . ($catalog ? 'O SKU é conferido no catálogo (precisa estar vendável) e preenche a descrição e a unidade; um código legado do RM mapeado no de-para vira o SKU Oakmont. ' : '')
+        . 'Quando a venda é ganha, os itens seguem para o contrato no Customer 360.</div></form>';
+}
+echo "</div></div>";
 
 // lateral: documentos e linha do tempo
 echo "<div class='col-lg-4'><div class='card mb-3' id='documentos'><div class='card-header'><h3 class='card-title'><i class='ti ti-paperclip me-2'></i>Documentos</h3><div class='ms-auto text-secondary small'>" . count($docs) . "</div></div>";

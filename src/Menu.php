@@ -2,6 +2,7 @@
 
 namespace GlpiPlugin\Crm;
 
+use Plugin;
 use Session;
 
 /**
@@ -59,6 +60,23 @@ class Menu
     {
         \Html::header($title, '', self::SECTOR, $item);
         echo self::css();
+        echo self::assistant($item);
+    }
+
+    /**
+     * Botão "Dúvida sobre CRM?" com o assistente da Central de Ajuda fechado no assunto CRM. Sem a Central (ou com o assunto
+     * desligado em Configuração → "O assistente conversa com"), não mostra nada.
+     */
+    public static function assistant(string $screen = ''): string
+    {
+        if (!Plugin::isPluginActive('ajuda') || !class_exists(\GlpiPlugin\Ajuda\Embed::class)) {
+            return '';
+        }
+        try {
+            return \GlpiPlugin\Ajuda\Embed::assistant(['context' => ['subject' => Assistente::KEY, 'screen' => $screen]]);
+        } catch (\Throwable $e) {
+            return '';
+        }
     }
 
     /** Subtítulos das telas do CRM (o mesmo texto em todo lugar). */

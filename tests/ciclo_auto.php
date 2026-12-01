@@ -25,7 +25,7 @@ foreach ([['edital-teste.pdf', 'edital'], ['proposta-teste.pdf', 'orcamento'], [
     $tmp = tempnam(sys_get_temp_dir(), 'crm'); file_put_contents($tmp, "%PDF-1.4 $n");
     $files['name'][] = $n; $files['tmp_name'][] = $tmp; $files['error'][] = 0; $files['size'][] = filesize($tmp); $types[] = $t;
 }
-$id = Conversa::createEntry(['client_type' => 'publico', 'source' => 'site', 'name' => 'Teste Auto', 'company' => 'Hospital Teste Ciclo', 'email' => 'teste@example.com', 'subject' => 'Licitação de teste', 'value' => '12345.67', 'edital_number' => 'PE 99/2026'], $files, $types);
+$id = Conversa::createEntry(['client_type' => 'publico', 'source' => 'site', 'name' => 'Teste Auto', 'company' => 'Hospital Teste Ciclo', 'cnpj' => '11.444.777/0001-61', 'contract_type' => 'novo', 'contract_start' => '2026-12-01', 'contract_months' => '12', 'contract_notice' => '30', 'email' => 'teste@example.com', 'subject' => 'Licitação de teste', 'value' => '12345.67', 'edital_number' => 'PE 99/2026'], $files, $types);
 $c = Conversa::load($id, true);
 $ok('oportunidade criada com 3 documentos', count(Documento::forConversa($id)) === 3);
 $c->moveTo(4);

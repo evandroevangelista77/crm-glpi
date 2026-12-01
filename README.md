@@ -22,6 +22,14 @@ CRM comercial dentro do GLPI: canais de entrada (WhatsApp, e-mail, telefone, por
 - **Alertas:** som e pop-up por tipo de evento (novo lead, negociação, venda, perda, SLA...), com preferências por usuário.
 - **Aviso de fechamento:** ao chegar em Fechamento, pergunta se deve iniciar um **ciclo financeiro** (integração opcional, veja abaixo).
 
+## Assistente do CRM (Central de Ajuda 0.31+)
+
+Com o plugin **Central de Ajuda** ativo, todas as telas do CRM ganham o botão **"Dúvida sobre CRM?"**: um assistente **fechado no assunto CRM**. Ele responde só sobre o CRM e **não sabe de chamados** (pergunta de outro assunto recebe um aviso e o caminho certo).
+
+- **Base de conhecimento** (`src/Assistente.php`, ~80 perguntas em 13 grupos, escrita a partir do manual): entradas, canais, cliente público e edital, esteira, ficha, funil, conversas e WhatsApp, leads, dashboard, relatórios, alertas, configuração, fechamento e ciclo financeiro e erros comuns.
+- **Consultas ao vivo, com as permissões de quem pergunta:** clientes fechados (vendas ganhas, por período) com o **ciclo financeiro de cada um** (código CF, situação, fase atual), ciclos em andamento/interrompidos/concluídos, status por código (`OP-00012`, `CF-00026`) ou por cliente, funil em aberto e previsão, perdidas e motivos, minhas oportunidades, sem atendente, conversas sem resposta, oportunidades quentes e leads.
+- A instalação liga o assunto no assistente; o administrador desliga em *Central de Ajuda → Configuração → O assistente conversa com*. Sem a Central nada muda. Teste: `tests/assistente.php`.
+
 ## Instalação
 
 Com acesso ao servidor (a pasta do plugin **precisa se chamar `crm`**):
@@ -73,6 +81,7 @@ Se o plugin **Ciclo Financeiro** estiver ativo, o aviso de fechamento abre um ci
 
   ```bash
   sudo -u www-data env GLPI_ROOT=/var/www/glpi php tests/smoke.php
+  sudo -u www-data env GLPI_ROOT=/var/www/glpi php tests/assistente.php   # assistente do CRM (precisa da Central de Ajuda)
   ```
 
 - **Pacote de instalação:** `tools/empacotar.sh` gera `crm-glpi-<versão>.zip` a partir do que está commitado.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.0
+
+- **Assistente do CRM** (Central de Ajuda 0.31.0 ou superior): o CRM virou um *assunto próprio* do assistente. Em todas as telas do CRM há o botão **"Dúvida sobre CRM?"**, e o chat abre fechado nesse assunto: responde só sobre o CRM (entradas, esteira, funil, leads, conversas, relatórios, alertas, configuração e fechamento) e **não sabe de chamados**, artigos gerais ou formulários; pergunta de outro assunto recebe um aviso e o caminho para o lugar certo.
+- Base de conhecimento escrita a partir do manual (cerca de 80 perguntas em 13 grupos) e **consultas ao vivo, com as permissões de quem pergunta**: clientes fechados (vendas ganhas, por período) com o **ciclo financeiro de cada um** (código CF, situação e fase atual), ciclos em andamento/interrompidos/concluídos, status por código (`OP-00012`, `CF-00026`) ou por cliente, funil em aberto e previsão, oportunidades perdidas e motivos, minhas oportunidades, sem atendente, conversas sem resposta, oportunidades quentes e leads.
+- Na conversa geral do Portal o CRM só responde quando a pergunta é claramente dele e nunca "rouba" pergunta de chamado.
+- A instalação liga o assunto CRM no assistente (o administrador pode desligar em Central de Ajuda → Configuração → "O assistente conversa com"). Sem a Central de Ajuda nada muda.
+- Teste `tests/assistente.php`.
+
+## 0.9.0
+
+- **Itens da proposta (SKU)** na oportunidade (tabela `glpi_plugin_crm_items`): com o plugin Catálogo de SKUs ativo o SKU é conferido (existe e está vendável), descrição e unidade vêm do catálogo, o código legado do de-para vira o SKU Oakmont e o selo de status aparece na linha; sem o catálogo o item é texto livre. Com itens, o valor da oportunidade é a soma deles.
+- **Fechar a venda** é recusado se algum SKU da proposta deixou de poder vender.
+- O Customer 360 copia os itens para o contrato ao criar o contrato da venda ganha e a oportunidade de renovação nasce com os itens do contrato.
+
+## 0.8.0
+
+- **CNPJ validado**: ao registrar ou editar uma oportunidade, o CNPJ informado precisa ter os 14 dígitos e os dígitos verificadores corretos (é gravado com máscara). Um CNPJ antigo e inválido continua aceito enquanto não for alterado.
+- **Fechar a venda exige CNPJ válido** e, com o plugin Customer 360 ativo, também o **início e a duração do contrato**. Novos campos em "Dados do contrato" na oportunidade: tipo (novo, renovação, aditivo), início, duração em meses e aviso prévio em dias (colunas `contract_type`, `contract_start`, `contract_months`, `contract_notice`). O Customer 360 usa esses dados para criar o contrato já com a vigência.
+- Teste `tests/fechamento.php`.
+
 ## 0.7.0
 
 - Nova tela **Gestão de Leads** no menu CRM: leads captados em eventos (plugin Gestão de Eventos), por evento, com situação (novo, contatado, qualificado, convertido, descartado), temperatura, interesse e conversão em oportunidade (canal "Presencial / evento"). Tabela `glpi_plugin_crm_leads`; `Lead::receive()` recebe os leads sem duplicar.

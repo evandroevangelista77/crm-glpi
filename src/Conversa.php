@@ -61,6 +61,44 @@ class Conversa extends BaseLogged
     /** Como a venda é contratada (mesmas chaves do Aviso de Fechamento do Ciclo Financeiro). */
     public const NEGOTIATION = ['direta' => 'Negociação direta', 'licitacao' => 'Licitação', 'pregao' => 'Pregão', 'ata' => 'Ata de registro de preço'];
 
+    /** Tipo do contrato (mesmas chaves do Aviso de Fechamento do Ciclo e do Customer 360). */
+    public const CONTRACT_TYPES = ['novo' => 'Novo', 'renovacao' => 'Renovação', 'aditivo' => 'Aditivo'];
+
+    /** Só os dígitos do CNPJ (ou do que foi digitado). */
+    public static function cnpjDigits(?string $v): string
+    {
+        return preg_replace('/\D+/', '', (string) $v);
+    }
+
+    /** CNPJ com 14 dígitos e dígitos verificadores corretos. */
+    public static function cnpjValid(?string $v): bool
+    {
+        $d = self::cnpjDigits($v);
+        if (!preg_match('/^\d{14}$/', $d) || preg_match('/^(\d)\1{13}$/', $d)) {
+            return false;
+        }
+        foreach ([12, 13] as $n) {
+            $sum = 0;
+            $pos = $n - 7;
+            for ($i = $n; $i >= 1; $i--) {
+                $sum += (int) $d[$n - $i] * $pos--;
+                if ($pos < 2) {
+                    $pos = 9;
+                }
+            }
+            if ((int) $d[$n] !== ($sum % 11 < 2 ? 0 : 11 - $sum % 11)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static function cnpjMask(string $v): string
+    {
+        $d = self::cnpjDigits($v);
+        return strlen($d) === 14 ? preg_replace('/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/', '$1.$2.$3/$4-$5', $d) : $v;
+    }
+
     public static function getTypeName($nb = 0)
     {
         return $nb > 1 ? 'Oportunidades' : 'Oportunidade';
@@ -270,7 +308,7 @@ class Conversa extends BaseLogged
     // ---------------------------------------------------------------- entrada
 
     /** Campos da entrada, limpos e validados. */
-    public static function cleanEntry(array $in): array
+    public static function cleanEntry(array $in, ?string $currentCnpj = null): array
     {
         $date = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : null;
         $clientType = isset(self::CLIENT_TYPES[$in['client_type'] ?? '']) ? $in['client_type'] : 'privado';
@@ -292,6 +330,21 @@ class Conversa extends BaseLogged
         ];
         if ($f['name'] === '') {
             throw new RuntimeException('Informe o nome do contato.', 422);
+        }
+        // CNPJ: se informado, precisa ser válido (um CNPJ antigo e inválido continua aceito enquanto não for alterado)
+        if ($f['cnpj'] !== '' && !self::cnpjValid($f['cnpj'])) {
+            if ($currentCnpj === null || self::cnpjDigits($f['cnpj']) !== self::cnpjDigits($currentCnpj)) {
+                throw new RuntimeException('CNPJ inválido: confira os 14 dígitos.', 422);
+            }
+        } elseif ($f['cnpj'] !== '') {
+            $f['cnpj'] = self::cnpjMask($f['cnpj']);
+        }
+        // dados do contrato: só entram quando o formulário os envia (não apagam o que já existe em outras chamadas)
+        if (array_key_exists('contract_months', $in)) {
+            $f['contract_type'] = isset(self::CONTRACT_TYPES[$in['contract_type'] ?? '']) ? $in['contract_type'] : 'novo';
+            $f['contract_start'] = $date($in['contract_start'] ?? '');
+            $f['contract_months'] = max(0, min(240, (int) $in['contract_months']));
+            $f['contract_notice'] = max(0, min(720, (int) ($in['contract_notice'] ?? 0)));
         }
         if ($f['email'] === '' && $f['numero_wa'] === '') {
             throw new RuntimeException('Informe ao menos o e-mail ou o telefone do contato.', 422);
@@ -342,8 +395,9 @@ class Conversa extends BaseLogged
     /** Atualiza os dados da ficha. */
     public function updateEntry(array $in): void
     {
-        $f = self::cleanEntry($in);
+        $f = self::cleanEntry($in, (string) ($this->fields['cnpj'] ?? ''));
         $this->update(['id' => $this->getID()] + $f);
+        Item::syncValue((int) $this->getID()); // com itens, o valor é a soma deles
         // se o tipo de cliente mudou e a etapa atual deixou de valer, volta para a primeira etapa que vale
         $etapas = Etapa::forClient($f['client_type']);
         $this->getFromDB($this->getID());
@@ -453,9 +507,40 @@ class Conversa extends BaseLogged
         return $this->cicloInfo();
     }
 
+    /**
+     * Para fechar uma venda o CNPJ do cliente precisa estar válido (é a chave que liga o contrato à conta no Customer 360);
+     * com o Customer 360 ativo, também são exigidos o início e a duração do contrato.
+     */
+    public function assertCanWin(): void
+    {
+        $f = $this->fields;
+        if (!self::cnpjValid((string) ($f['cnpj'] ?? ''))) {
+            throw new RuntimeException('Para fechar a venda informe um CNPJ válido do cliente. Abra a oportunidade e preencha em "Dados da oportunidade".', 422);
+        }
+        $bad = Item::problems((int) $this->getID(), $f);
+        if ($bad) {
+            throw new RuntimeException('Há item da proposta com SKU que não pode ser vendido: ' . implode(' ', array_unique($bad)), 422);
+        }
+        if (\Plugin::isPluginActive('customer360') && class_exists('GlpiPlugin\\Customer360\\Account')) {
+            $missing = [];
+            if (empty($f['contract_start'])) {
+                $missing[] = 'início do contrato';
+            }
+            if ((int) ($f['contract_months'] ?? 0) <= 0) {
+                $missing[] = 'duração em meses';
+            }
+            if ($missing) {
+                throw new RuntimeException('Para fechar a venda preencha em "Dados do contrato": ' . implode(' e ', $missing) . '. O contrato é criado no Customer 360 a partir deles.', 422);
+            }
+        }
+    }
+
     public function close(int $status, string $reason = ''): ?array
     {
         $this->autoCycle = null;
+        if ($status === self::WON) {
+            $this->assertCanWin();
+        }
         $this->update([
             'id'          => $this->getID(),
             'status'      => $status,
