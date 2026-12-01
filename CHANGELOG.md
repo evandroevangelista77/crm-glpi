@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.11.1
+
+- **Compatível com o Office 365**: botão *Adicionar ao Outlook (Microsoft 365)* e download `.ics` em cada atividade (o contato vai como convidado); assinatura do calendário pessoal no Outlook (instruções na Agenda); e-mail pelo Microsoft 365 (SMTP `smtp.office365.com` ou OAuth Azure, configurado no GLPI) com o e-mail do vendedor em *Responder para*; nova aba **Microsoft 365** em Automações e modelos (situação do e-mail, passo a passo e e-mail de teste); importação e exportação em **Excel (.xlsx)** além de CSV, com modelo em Excel.
+- **Chave geral dos avisos** (Configurações → Alertas → *Avisos ligados*): desligada, o CRM não toca som, não abre pop-up, não envia e-mail de atribuição, não cria lembretes de atividade nem aciona o Escalations; o histórico continua sendo registrado. Os avisos continuam ligados em instalações novas.
+- Teste `tests/office011.php`.
+
+## 0.11.0
+
+Lacunas em relação aos CRMs de mercado (referência: Ollow/Moskit) preenchidas:
+
+- **Atividades e próxima ação**: atividades (tarefa, ligação, reunião, visita, e-mail, WhatsApp, proposta, follow-up) com data, responsável e lembrete; tela *Atividades* (atrasadas, hoje, semana, sem próxima ação), bloco na ficha e chip no cartão do funil. Alerta de atividade vencendo/atrasada (som e pop-up) e, se o plugin Escalations estiver ativo, escalonamento do prazo.
+- **Agenda**: calendário mensal (atividades, sessões, fechamentos previstos e prazos) e assinatura iCalendar pessoal para Google Agenda, Outlook e iPhone.
+- **Automações** ("quando isto, faça aquilo"): gatilhos de evento e de tempo, condições e até 4 ações (atribuir/roleta, criar atividade, mover etapa, enviar modelo, etiqueta, avisar, reabrir), com log. Vêm 5 automações prontas, desligadas: roleta e primeiro contato, follow-up de cliente que parou de responder, proposta sem retorno, recuperação de venda perdida e agradecimento pós-venda.
+- **Roleta** de atendentes (revezamento ou menor carga) para entradas novas do WhatsApp.
+- **Modelos de mensagem** (WhatsApp e e-mail) com variáveis; **e-mail e notas internas** na oportunidade e na caixa de conversas.
+- **Campanhas** de WhatsApp (gateway) e e-mail para um público filtrado, com contagem, fila, resultado e **opt-out** por contato.
+- **Metas e comissões** por vendedor e da equipe, atingimento do mês e comissão estimada (percentual padrão e por vendedor); CSV.
+- **Motivos de perda cadastrados** (lista no lugar do texto livre, com complemento).
+- **Análise do funil**: previsão por mês de fechamento (novo campo *Fechamento previsto*), conversão entre etapas, tempo médio por etapa, perdas por motivo e ganhos por canal e atendente.
+- **Contas e contatos** como cadastro próprio (ligadas por CNPJ), com receita, oportunidades e contatos; **importação de planilha CSV** com detecção de duplicados, **exportação** completa e tela de **duplicados** com fusão.
+- **Campos personalizados** e **etiquetas** coloridas (filtro no funil e no público das campanhas).
+- **Vários funis** (Vendas, Renovação e Pós-venda prontos): cada funil com as próprias etapas; a oportunidade pode mudar de funil.
+- **Proposta em PDF** a partir dos itens (versionada, guardada como documento) com **link público de aceite** (nome, data e IP) e alerta para o vendedor.
+- **App de celular** (PWA instalável): atividades do dia, minhas oportunidades, ligar e WhatsApp, concluir e criar atividade.
+- **IA pronta e desligada**: provedor, chave criptografada e recursos (campos inteligentes, resumo, detectar oportunidades, agente) configuráveis em Automações e modelos → Inteligência artificial; nada é enviado a nenhum serviço enquanto estiver desligada.
+- Rotina agendada `CrmRotina` (a cada 5 minutos) para lembretes, automações por tempo e campanhas.
+- Testes `tests/crm011.php` e `tests/ajax011.php`; dados de demonstração em `demo/seed_011.php`.
+
 ## 0.10.0
 
 - **Assistente do CRM** (Central de Ajuda 0.31.0 ou superior): o CRM virou um *assunto próprio* do assistente. Em todas as telas do CRM há o botão **"Dúvida sobre CRM?"**, e o chat abre fechado nesse assunto: responde só sobre o CRM (entradas, esteira, funil, leads, conversas, relatórios, alertas, configuração e fechamento) e **não sabe de chamados**, artigos gerais ou formulários; pergunta de outro assunto recebe um aviso e o caminho para o lugar certo.

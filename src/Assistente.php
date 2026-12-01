@@ -94,10 +94,19 @@ class Assistente
     public static function claims(string $q): bool
     {
         $f = self::fold($q);
-        if (preg_match(self::TICKET_RE, $f) && !preg_match('/\b(crm|oportunidade\w*|funil|leads?|ciclos?|edital)\b/', $f)) {
+        // chamado é de outro assunto, sempre (mesmo citando cliente ou oportunidade)
+        if (preg_match(self::TICKET_RE, $f)) {
             return false;
         }
-        return (bool) preg_match(self::ANCHOR_RE, $f);
+        // termos do assunto ou uma pergunta que a base escrita responde com segurança (usado para avisar nas telas de outros assuntos)
+        return self::anchored($q) || self::topicAnswer($q, $f, false, false) !== null;
+    }
+
+    /** Só os termos que são do assunto (gate da conversa geral do Portal: nunca responde pergunta de outro lugar). */
+    public static function anchored(string $q): bool
+    {
+        $f = self::fold($q);
+        return !preg_match(self::TICKET_RE, $f) && (bool) preg_match(self::ANCHOR_RE, $f);
     }
 
     // ------------------------------------------------------------------ resposta
@@ -111,12 +120,16 @@ class Assistente
         $f = self::fold($q);
         $hasTicket = (bool) preg_match(self::TICKET_RE, $f);
         if ($strict) {
-            // pergunta de chamado dentro do CRM: o núcleo avisa que é outro assunto
-            if ($hasTicket && !preg_match(self::CRM_WORDS_RE, $f)) {
+            // pergunta de chamado dentro do CRM nunca é respondida aqui: o núcleo avisa que é outro assunto
+            if ($hasTicket) {
                 return null;
             }
-        } elseif (!self::claims($q)) {
+        } elseif (!self::anchored($q)) {
             return null;
+        }
+        // "como aprendo a usar o CRM?": a trilha de aprendizado (artigos da base)
+        if (class_exists(\GlpiPlugin\Ajuda\Training::class) && \GlpiPlugin\Ajuda\Training::isLearn($q) && ($strict || preg_match('/\bcrm\b/', $f))) {
+            return \GlpiPlugin\Ajuda\Training::learn('crm');
         }
         if (preg_match('/^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help|menu|o que voce (sabe|faz|responde)|o que posso perguntar|no que voce (ajuda|pode ajudar)|com o que voce ajuda)\W*$/', $f)) {
             return self::help();

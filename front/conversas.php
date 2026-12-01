@@ -97,7 +97,11 @@ echo "<section class='crm-inbox-chat'><header class='crm-inbox-head'>" . Convers
     . Menu::button('Ficha', Menu::page('/front/oportunidade.php?id=' . $id), 'ti-id', 'btn-outline-primary btn-sm') . "</header>";
 echo "<div class='crm-chat' id='crm-msgs'></div>";
 if ($edit && $open) {
-    echo "<footer class='crm-composer'><textarea class='form-control' rows='1' id='crm-text' placeholder='Escreva uma mensagem (Enter envia, Shift+Enter quebra a linha)'></textarea>"
+    $tplOpts = "<option value=''>Modelo…</option>";
+    foreach (\GlpiPlugin\Crm\Modelo::all('whatsapp') as $m) {
+        $tplOpts .= "<option data-body='" . Menu::e(\GlpiPlugin\Crm\Modelo::render((string) $m['body'], $c)) . "'>" . Menu::e($m['name']) . '</option>';
+    }
+    echo "<footer class='crm-composer'><div class='d-flex gap-2 mb-1' style='width:100%'><select class='form-select form-select-sm' id='crm-mode' style='max-width:170px'><option value='whatsapp'>WhatsApp</option><option value='nota'>Nota interna</option></select><select class='form-select form-select-sm' id='crm-tpl' style='max-width:220px'>$tplOpts</select></div><textarea class='form-control' rows='1' id='crm-text' placeholder='Escreva uma mensagem (Enter envia, Shift+Enter quebra a linha)'></textarea>"
         . "<button class='btn btn-primary' id='crm-send'><i class='ti ti-send me-1'></i>Enviar</button></footer>";
 } else {
     echo "<footer class='crm-composer text-secondary small'>" . ($open ? 'Você só pode visualizar esta conversa.' : 'Conversa encerrada. Reabra para responder.') . "</footer>";
@@ -142,7 +146,7 @@ if ($edit) {
 }
 echo "</aside></div>";
 
-$boot = ['ajax' => Menu::url('/front/ajax.php'), 'id' => $id, 'title' => Conversa::title($c), 'hasCycle' => !empty($c['ciclo_id']), 'messages' => Conversa::messages($id)];
+$boot = ['ajax' => Menu::url('/front/ajax.php'), 'id' => $id, 'motivos' => \GlpiPlugin\Crm\Motivo::names(), 'title' => Conversa::title($c), 'hasCycle' => !empty($c['ciclo_id']), 'messages' => Conversa::messages($id)];
 echo "<script type='application/json' id='crm-boot'>" . json_encode($boot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . "</script>";
 echo Menu::script('inbox.js');
 Html::footer();

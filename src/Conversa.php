@@ -326,6 +326,7 @@ class Conversa extends BaseLogged
             'edital_number'    => mb_substr(trim((string) ($in['edital_number'] ?? '')), 0, 60),
             'deadline'         => $date($in['deadline'] ?? ''),
             'session_date'     => $date($in['session_date'] ?? ''),
+            'expected_close'   => $date($in['expected_close'] ?? ''),
             'value'            => self::parseMoney((string) ($in['value'] ?? '0')),
         ];
         if ($f['name'] === '') {
@@ -359,10 +360,11 @@ class Conversa extends BaseLogged
      * Registra uma nova entrada pelos canais (formulário "Nova entrada"). Cliente público
      * exige o edital entre os documentos enviados.
      */
-    public static function createEntry(array $in, array $files, array $types): int
+    public static function createEntry(array $in, array $files, array $types, bool $requireEdital = true): int
     {
         $f = self::cleanEntry($in);
-        if ($f['client_type'] === 'publico') {
+        $funil = (int) ($in['funil'] ?? 0) ?: Funil::default();
+        if ($requireEdital && $f['client_type'] === 'publico') {
             $hasEdital = false;
             foreach ((array) ($files['name'] ?? []) as $i => $name) {
                 if ($name !== '' && (int) ($files['error'][$i] ?? 4) === UPLOAD_ERR_OK && ($types[$i] ?? '') === 'edital') {
@@ -373,10 +375,11 @@ class Conversa extends BaseLogged
                 throw new RuntimeException('Cliente público: anexe o edital (tipo de documento "Edital").', 422);
             }
         }
-        $etapa = array_key_first(Etapa::forClient($f['client_type'])) ?: Etapa::first();
+        $etapa = Funil::firstStage($funil, $f['client_type']);
         $c = new self();
         $id = (int) $c->add($f + [
             'plugin_crm_etapas_id' => $etapa,
+            'plugin_crm_funis_id'  => $funil,
             'users_id_attendant'   => (int) Session::getLoginUserID(),
             'status'               => self::OPEN,
             'last_message_at'      => date('Y-m-d H:i:s'),
@@ -389,6 +392,8 @@ class Conversa extends BaseLogged
         $c->getFromDB($id);
         Alerta::record('nova_conversa', $id, self::title($c->fields),
             self::CLIENT_TYPES[$f['client_type']][0] . ' · ' . self::sourceLabel($f['source']) . ($f['subject'] !== '' ? ' · ' . $f['subject'] : ''), (int) $etapa);
+        Conta::link($id);
+        Automacao::fire('nova_entrada', $id);
         return $id;
     }
 
@@ -398,6 +403,7 @@ class Conversa extends BaseLogged
         $f = self::cleanEntry($in, (string) ($this->fields['cnpj'] ?? ''));
         $this->update(['id' => $this->getID()] + $f);
         Item::syncValue((int) $this->getID()); // com itens, o valor é a soma deles
+        Conta::link((int) $this->getID());
         // se o tipo de cliente mudou e a etapa atual deixou de valer, volta para a primeira etapa que vale
         $etapas = Etapa::forClient($f['client_type']);
         $this->getFromDB($this->getID());
@@ -415,7 +421,9 @@ class Conversa extends BaseLogged
         if ($userId) {
             $this->getFromDB($this->getID());
             Alerta::record('atribuida', $this->getID(), self::title($this->fields), 'Atribuída a ' . self::attendantName($userId), (int) $this->fields['plugin_crm_etapas_id']);
-            NotificationEvent::raiseEvent('crm_conversa_atribuida', $this, ['attendant' => $userId]);
+            if (Settings::alertsOn()) {
+                NotificationEvent::raiseEvent('crm_conversa_atribuida', $this, ['attendant' => $userId]);
+            }
         }
     }
 
@@ -436,11 +444,15 @@ class Conversa extends BaseLogged
         if ((int) $this->fields['plugin_crm_etapas_id'] === $etapaId) {
             return null;
         }
+        if ((int) ($this->fields['plugin_crm_funis_id'] ?? 0) && (int) $etapa['funil'] !== (int) $this->fields['plugin_crm_funis_id']) {
+            throw new RuntimeException('Esta etapa é de outro funil. Use "Mudar de funil" para levar a oportunidade.', 422);
+        }
         $from = (int) $this->fields['plugin_crm_etapas_id'];
         $this->update(['id' => $this->getID(), 'plugin_crm_etapas_id' => $etapaId]);
         $this->getFromDB($this->getID());
         Historico::record($this->getID(), $from, $etapaId);
         Alerta::record($etapa['kind'], $this->getID(), self::title($this->fields), 'Movida para ' . $etapa['name'], $etapaId);
+        Automacao::fire('etapa', $this->getID(), ['etapa_id' => $etapaId]);
         $this->autoCycle = null;
         $this->cyclePaused = null;
         if ($etapa['kind'] !== 'fechamento') {
@@ -551,6 +563,7 @@ class Conversa extends BaseLogged
         $title = self::title($this->fields);
         if ($status === self::WON) {
             Alerta::record('venda', $this->getID(), $title, 'Venda fechada · ' . self::money((float) $this->fields['value']), (int) $this->fields['plugin_crm_etapas_id']);
+            Automacao::fire('ganha', $this->getID());
             if (Settings::autoCycle() && self::cicloAvailable()) {
                 try {
                     $mode = 'ganho';
@@ -570,6 +583,7 @@ class Conversa extends BaseLogged
         }
         if ($status === self::LOST) {
             Alerta::record('perda', $this->getID(), $title, 'Perdida' . ($reason !== '' ? ': ' . $reason : ''), (int) $this->fields['plugin_crm_etapas_id']);
+            Automacao::fire('perdida', $this->getID());
         }
         return null;
     }
@@ -800,6 +814,13 @@ class Conversa extends BaseLogged
         return ['id' => $id, 'delivery' => $delivery];
     }
 
+    /** Envia um texto pelo gateway de WhatsApp (true se o gateway confirmou). */
+    public static function gatewaySend(string $numero, string $text): bool
+    {
+        $gateway = Settings::get('gateway_url');
+        return $gateway !== '' && $numero !== '' && self::postToGateway($gateway, ['numero' => $numero, 'mensagem' => $text]);
+    }
+
     private static function postToGateway(string $url, array $payload): bool
     {
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
@@ -817,6 +838,29 @@ class Conversa extends BaseLogged
         return $code >= 200 && $code < 300;
     }
 
+    /** Leva a oportunidade para a primeira etapa de outro funil. */
+    public function changeFunil(int $funilId): void
+    {
+        $ok = false;
+        foreach (Funil::all() as $f) {
+            $ok = $ok || (int) $f['id'] === $funilId;
+        }
+        if (!$ok) {
+            throw new RuntimeException('Funil inválido.', 422);
+        }
+        $stage = Funil::firstStage($funilId, (string) $this->fields['client_type']);
+        $from = (int) $this->fields['plugin_crm_etapas_id'];
+        $this->update(['id' => $this->getID(), 'plugin_crm_funis_id' => $funilId, 'plugin_crm_etapas_id' => $stage]);
+        Historico::record($this->getID(), $from, $stage);
+        Alerta::record((string) (Etapa::all()[$stage]['kind'] ?? 'prevenda'), $this->getID(), self::title($this->fields), 'Movida para o funil ' . Funil::name($funilId), $stage);
+    }
+
+    /** Marca que o contato não quer receber mensagens (campanhas e automações respeitam). */
+    public function setOptout(bool $on): void
+    {
+        $this->update(['id' => $this->getID(), 'optout' => $on ? 1 : 0]);
+    }
+
     /** Mensagens da conversa (a partir de $after, para atualizar a tela sem recarregar). */
     public static function messages(int $id, int $after = 0): array
     {
@@ -830,6 +874,9 @@ class Conversa extends BaseLogged
                 'day'      => \Html::convDate($m['date']),
                 'time'     => substr((string) $m['date'], 11, 5),
                 'delivery' => $m['delivery'],
+                'channel'  => $m['channel'] ?? 'whatsapp',
+                'subject'  => (string) ($m['subject'] ?? ''),
+                'author'   => (int) $m['users_id'] ? (string) getUserName((int) $m['users_id']) : '',
             ];
         }
         return $out;
@@ -902,20 +949,32 @@ class Conversa extends BaseLogged
     }
 
     /** Dados do funil (Kanban): etapas e oportunidades abertas, na ordem da última atividade. */
-    public static function board(): array
+    public static function board(int $funilId = 0): array
     {
         global $DB;
+        $funilId = $funilId ?: Funil::default();
         $docs = Documento::summary();
         $cards = [];
-        $rows = $DB->request(['FROM' => self::getTable() . ' AS c', 'WHERE' => ['c.status' => self::OPEN] + self::scope('c'),
+        $rows = $DB->request(['FROM' => self::getTable() . ' AS c', 'WHERE' => ['c.status' => self::OPEN, 'c.plugin_crm_funis_id' => $funilId] + self::scope('c'),
             'ORDER' => ['c.last_message_at DESC', 'c.id DESC'], 'LIMIT' => 400]);
         foreach ($rows as $r) {
             $cards[] = self::dealData($r, $docs, self::lastMessageRow((int) $r['id']));
         }
         $stages = [];
         foreach (Etapa::all() as $id => $e) {
-            $stages[] = ['id' => $id] + $e;
+            if ((int) $e['funil'] === $funilId) {
+                $stages[] = ['id' => $id] + $e;
+            }
         }
+        // próxima ação e etiquetas de cada cartão
+        $next = Atividade::nextMap(array_column($cards, 'id'));
+        $tags = Etiqueta::map();
+        foreach ($cards as &$card) {
+            $n = $next[$card['id']] ?? null;
+            $card['next'] = $n ? ['title' => $n['title'], 'type' => $n['type'], 'icon' => Atividade::TYPES[$n['type']][1] ?? 'ti-calendar', 'due' => date('d/m H:i', strtotime((string) $n['due_at'])), 'late' => Atividade::isLate($n)] : null;
+            $card['tags'] = $tags[$card['id']] ?? [];
+        }
+        unset($card);
         $month = date('Y-m-d H:i:s', strtotime('-30 days'));
         $closed = fn (int $status): int => (int) ($DB->request(['COUNT' => 'cnt', 'FROM' => self::getTable() . ' AS c',
             'WHERE' => ['c.status' => $status, 'c.date_closed' => ['>=', $month]] + self::scope('c')])->current()['cnt'] ?? 0);
@@ -925,6 +984,10 @@ class Conversa extends BaseLogged
             'stages'     => $stages,
             'cards'      => $cards,
             'attendants' => self::attendantOptions(),
+            'funil'      => $funilId,
+            'motivos'    => Motivo::names(),
+            'funis'      => array_map(fn ($f) => ['id' => (int) $f['id'], 'name' => $f['name']], Funil::all()),
+            'tags'       => array_map(fn ($t) => ['id' => (int) $t['id'], 'name' => $t['name'], 'color' => $t['color']], Etiqueta::all()),
             'won'        => $closed(self::WON),
             'lost'       => $closed(self::LOST),
         ];

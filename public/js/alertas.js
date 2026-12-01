@@ -196,6 +196,24 @@
         setTimeout(go, ['aviso', 'retomado'].includes(mode) ? 1800 : 2600);
         back.addEventListener('click', go);
     }
+    // motivo da perda: lista de motivos cadastrados + complemento; devolve o texto ou null se cancelar
+    function askLost(customer, motivos) {
+        return new Promise((resolve) => {
+            const back = document.createElement('div');
+            back.className = 'crm-modal-back';
+            back.style.alignItems = 'center';
+            const opts = (motivos && motivos.length ? motivos : ['Outro']).map((m) => `<option>${esc(m)}</option>`).join('');
+            back.innerHTML = `<div class="crm-modal" style="max-width:520px"><div class="crm-modal-h"><h3><i class="ti ti-circle-x me-2 text-danger"></i>Marcar como perdida</h3></div>
+                <div class="crm-modal-b"><p class="mb-2">Qual o motivo da perda de <b>${esc(customer || 'esta oportunidade')}</b>?</p>
+                <select class="form-select mb-2" data-sel>${opts}</select><input class="form-control" data-extra placeholder="Complemento (opcional)"></div>
+                <div class="crm-modal-f"><button type="button" class="btn btn-secondary" data-no>Cancelar</button><button type="button" class="btn btn-danger ms-auto" data-yes>Marcar como perdida</button></div></div>`;
+            const end = (v) => { back.remove(); resolve(v); };
+            back.querySelector('[data-no]').onclick = () => end(null);
+            back.querySelector('[data-yes]').onclick = () => { const x = back.querySelector('[data-extra]').value.trim(); end(back.querySelector('[data-sel]').value + (x ? ' — ' + x : '')); };
+            document.body.appendChild(back);
+        });
+    }
+
     // pergunta antes de mandar a oportunidade para a esteira do ciclo financeiro
     function confirmCycle(customer) {
         return new Promise((resolve) => {
@@ -278,6 +296,7 @@
         popup,
         closing,
         celebrate,
+        askLost,
         confirmCycle,
         won,
         tones: Object.keys(TONES),

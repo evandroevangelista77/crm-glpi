@@ -8,6 +8,9 @@ use GlpiPlugin\Crm\Etapa;
 use GlpiPlugin\Crm\Historico;
 use GlpiPlugin\Crm\Item;
 use GlpiPlugin\Crm\Lead;
+use GlpiPlugin\Crm\Schema;
+use GlpiPlugin\Crm\Funil;
+use GlpiPlugin\Crm\Rotina;
 use GlpiPlugin\Crm\Mensagem;
 use GlpiPlugin\Crm\Notifications;
 use GlpiPlugin\Crm\Preferencia;
@@ -150,6 +153,16 @@ function plugin_crm_install(): bool
         Config::setConfigurationValues(Settings::CONTEXT, $missing);
     }
 
+    // 0.11.0: atividades, automações, modelos, campanhas, metas, motivos de perda, etiquetas, campos, contas, funis e propostas
+    Schema::install();
+    Funil::seedExtra();
+    foreach (['automations_on' => '1', 'roleta_on' => '0', 'roleta_mode' => 'round', 'comissao_pct' => '0', 'ia_on' => '0'] as $k => $v) {
+        if (Settings::get($k, '__') === '__') {
+            Settings::set([$k => $v]);
+        }
+    }
+    CronTask::register(Rotina::class, 'CrmRotina', 300, ['comment' => 'CRM: lembretes de atividades, automações por tempo e campanhas', 'mode' => CronTask::MODE_INTERNAL, 'state' => CronTask::STATE_WAITING]);
+
     // direitos: todos atendem as próprias conversas; quem administra vê todas
     $rights = [Conversa::$rightname => [READ | CREATE | UPDATE, READ | CREATE | UPDATE | PURGE | Conversa::READALL]];
     foreach ($rights as $right => [$user, $admin]) {
@@ -193,6 +206,8 @@ function plugin_crm_uninstall(): bool
     foreach ([Mensagem::getTable(), Conversa::getTable(), Etapa::getTable(), Alerta::getTable(), Preferencia::getTable(), Documento::getTable(), Historico::getTable(), Ata::getTable(), Lead::getTable(), Item::getTable()] as $table) {
         $DB->dropTable($table, true);
     }
+    Schema::uninstall();
+    CronTask::unregister('crm');
     $DB->delete('glpi_logs', ['itemtype' => Conversa::class]);
     Config::deleteConfigurationValues(Settings::CONTEXT, ['webhook_secret', 'sla_minutes', 'popup_seconds', 'gateway_url', 'alert_rules', 'idle_checked_at', 'ask_cycle', 'auto_cycle', 'esteira_v3', 'assist_on']);
     ProfileRight::deleteProfileRights([Conversa::$rightname]);

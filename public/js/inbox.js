@@ -50,7 +50,13 @@
                 lastDay = m.day;
             }
             const out = m.dir === 'out';
-            box.insertAdjacentHTML('beforeend', `<div class="crm-chat-row ${out ? 'out' : 'in'}"><div class="crm-bubble">
+            if (m.channel === 'nota') {
+                box.insertAdjacentHTML('beforeend', `<div class="crm-chat-row out"><div class="crm-bubble crm-note"><div class="small text-secondary"><i class="ti ti-lock"></i> Nota interna${m.author ? ' · ' + esc(m.author) : ''}</div>
+                    <div style="white-space:pre-wrap">${esc(m.body)}</div><div class="crm-bubble-time">${esc(m.time)}</div></div></div>`);
+                return;
+            }
+            const mail = m.channel === 'email' ? `<div class="small fw-bold"><i class="ti ti-mail"></i> ${esc(m.subject || '(sem assunto)')}</div>` : '';
+            box.insertAdjacentHTML('beforeend', `<div class="crm-chat-row ${out ? 'out' : 'in'}"><div class="crm-bubble">${mail}
                 <div style="white-space:pre-wrap">${esc(m.body)}</div>
                 <div class="crm-bubble-time">${esc(m.time)}${out ? ' ' + (ticks[m.delivery] || '') : ''}</div></div></div>`);
         });
@@ -78,16 +84,23 @@
         if (!body) return;
         send.disabled = true;
         try {
-            const out = await api('send', {id: boot.id, text: body});
+            const mode = document.getElementById('crm-mode')?.value || 'whatsapp';
+            const out = await api(mode === 'nota' ? 'note' : 'send', {id: boot.id, text: body});
+            if (mode === 'nota') out.delivery = 'ok';
             text.value = '';
             const now = new Date();
-            add([{id: out.id, dir: 'out', body, day: now.toLocaleDateString('pt-BR'), time: now.toTimeString().slice(0, 5), delivery: out.delivery}]);
+            add([{id: out.id, dir: 'out', body, day: now.toLocaleDateString('pt-BR'), time: now.toTimeString().slice(0, 5), delivery: out.delivery, channel: mode === 'nota' ? 'nota' : 'whatsapp'}]);
             box.scrollTop = box.scrollHeight;
             if (out.delivery === 'pendente') toast('Mensagem registrada. Configure o gateway de envio em CRM → Configurações para entregar ao cliente.');
             if (out.delivery === 'falhou') toast('O gateway não aceitou a mensagem.', 'err');
         } catch (e) { toast(e.message, 'err'); } finally { send.disabled = false; text.focus(); }
     }
     send?.addEventListener('click', sendMessage);
+    document.getElementById('crm-tpl')?.addEventListener('change', (e) => {
+        const o = e.target.selectedOptions[0];
+        if (o && o.dataset.body) { text.value = o.dataset.body; text.focus(); }
+        e.target.value = '';
+    });
     text?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
     text?.addEventListener('input', () => { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 140) + 'px'; });
 
@@ -115,8 +128,8 @@
     });
     document.querySelector('[data-act="won"]')?.addEventListener('click', () => { if (confirm('Marcar esta conversa como venda?')) act('won', {}, 'Venda registrada.'); });
     document.querySelector('[data-act="reopen"]')?.addEventListener('click', () => act('reopen', {}, 'Conversa reaberta.'));
-    document.querySelector('[data-act="lost"]')?.addEventListener('click', () => {
-        const reason = (prompt('Motivo da perda (obrigatório):') || '').trim();
+    document.querySelector('[data-act="lost"]')?.addEventListener('click', async () => {
+        const reason = ((window.CRMAlerts ? await window.CRMAlerts.askLost(boot.title, boot.motivos) : prompt('Motivo da perda (obrigatório):')) || '').trim();
         if (reason) act('lost', {reason}, 'Marcada como perdida.');
     });
 })();

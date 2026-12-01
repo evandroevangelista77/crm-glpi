@@ -5,6 +5,7 @@ use GlpiPlugin\Crm\Ata;
 use GlpiPlugin\Crm\Conversa;
 use GlpiPlugin\Crm\Documento;
 use GlpiPlugin\Crm\Etapa;
+use GlpiPlugin\Crm\FichaBlocos;
 use GlpiPlugin\Crm\Item;
 use GlpiPlugin\Crm\Menu;
 
@@ -71,7 +72,7 @@ echo "<div class='crm'>" . Menu::title($title, 'oportunidade',
     'Oportunidade · ' . Conversa::code($id)) . "</div>";
 
 // resumo
-echo "<div class='d-flex flex-wrap gap-2 align-items-center mb-3'>" . Conversa::clientBadge($c['client_type']) . ' ' . Conversa::statusBadge((int) $c['status'])
+echo "<div class='d-flex flex-wrap gap-2 align-items-center mb-3'>" . FichaBlocos::funilSwitch($conversa, $edit) . ' ' . Conversa::clientBadge($c['client_type']) . ' ' . Conversa::statusBadge((int) $c['status'])
     . " " . Conversa::sourceBadge($c['source'])
     . " <span class='crm-chip'><i class='ti ti-user'></i> " . Menu::e(Conversa::attendantName((int) $c['users_id_attendant'])) . "</span>"
     . ((float) $c['value'] ? " <span class='crm-chip'><i class='ti ti-currency-real'></i> " . Menu::e(Conversa::money((float) $c['value'])) . "</span>" : '')
@@ -154,6 +155,7 @@ echo "<div class='row row-cards'><div class='col-lg-8'><form method='post' actio
     . "<div class='col-12'><label class='form-label'>Assunto / necessidade</label><input class='form-control' name='subject' value='" . $v('subject') . "'$dis></div>"
     . "<div class='col-md-4'><label class='form-label'>Valor (R$)</label><input class='form-control' name='value' inputmode='decimal' value='" . Menu::e(number_format((float) $c['value'], 2, ',', '.')) . "'$dis></div>"
     . "<div class='col-md-4'><label class='form-label'>Prazo de resposta</label><input class='form-control' type='date' name='deadline' value='" . $v('deadline') . "'$dis></div>"
+    . "<div class='col-md-4'><label class='form-label'>Fechamento previsto</label><input class='form-control' type='date' name='expected_close' value='" . $v('expected_close') . "'$dis></div>"
     . ($c['client_type'] === 'publico'
         ? "<div class='col-md-4'><label class='form-label'>Data da sessão / pregão</label><input class='form-control' type='date' name='session_date' value='" . $v('session_date') . "'$dis></div>"
         . "<div class='col-md-12'><label class='form-label'>Nº do edital</label><input class='form-control' name='edital_number' value='" . $v('edital_number') . "'$dis></div>"
@@ -207,7 +209,11 @@ if ($edit) {
     echo "<div class='small text-secondary mt-2'>" . ($catalog ? 'O SKU é conferido no catálogo (precisa estar vendável) e preenche a descrição e a unidade; um código legado do RM mapeado no de-para vira o SKU Oakmont. ' : '')
         . 'Quando a venda é ganha, os itens seguem para o contrato no Customer 360.</div></form>';
 }
-echo "</div></div>";
+echo "</div>";
+
+echo FichaBlocos::etiquetasCampos($id, $edit);
+echo FichaBlocos::comunicar($conversa, $edit);
+echo "</div>";
 
 // lateral: documentos e linha do tempo
 echo "<div class='col-lg-4'><div class='card mb-3' id='documentos'><div class='card-header'><h3 class='card-title'><i class='ti ti-paperclip me-2'></i>Documentos</h3><div class='ms-auto text-secondary small'>" . count($docs) . "</div></div>";
@@ -241,6 +247,9 @@ if ($edit) {
         . "<input class='form-control mb-2' type='file' name='docs[]' required><button class='btn btn-outline-primary w-100'><i class='ti ti-upload me-1'></i>Anexar</button></form>";
 }
 echo "</div>";
+
+echo FichaBlocos::atividades($id, $edit);
+echo FichaBlocos::propostas($conversa, $edit);
 
 // atas de reunião
 $atas = Ata::forConversa($id);
@@ -300,7 +309,7 @@ echo "<div class='crm-tl'><span class='crm-kpi-icon' style='--c:#64748b'><i clas
     . Menu::e(Conversa::sourceLabel($c['source'])) . " · " . Menu::e(Html::convDateTime($c['date_creation'])) . "</div></div></div>";
 echo "</div></div></div></div>";
 
-$boot = ['ajax' => Menu::url('/front/ajax.php'), 'id' => $id, 'title' => $title, 'hasCycle' => (bool) $ciclo, 'closing' => $closing];
+$boot = ['ajax' => Menu::url('/front/ajax.php'), 'id' => $id, 'motivos' => \GlpiPlugin\Crm\Motivo::names(), 'title' => $title, 'hasCycle' => (bool) $ciclo, 'closing' => $closing];
 echo "<script type='application/json' id='crm-boot'>" . json_encode($boot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . "</script>";
-echo Menu::script('ficha.js');
+echo Menu::script('atividades.js') . Menu::script('ficha.js') . Menu::script('ficha2.js');
 Html::footer();

@@ -48,6 +48,7 @@ if (isset($_POST['section'])) {
             'popup_seconds' => (string) max(3, min(60, (int) ($_POST['popup_seconds'] ?? 8))),
             'ask_cycle'     => isset($_POST['ask_cycle']) ? '1' : '0',
             'auto_cycle'    => isset($_POST['auto_cycle']) ? '1' : '0',
+            'alerts_on'     => isset($_POST['alerts_on']) ? '1' : '0',
         ]);
         Session::addMessageAfterRedirect('Regras de alerta salvas.', false, INFO);
     } elseif ($section === 'etapas') {
@@ -67,6 +68,7 @@ if (isset($_POST['section'])) {
                 'scope'       => isset(Etapa::SCOPES[$e['scope'] ?? '']) ? $e['scope'] : 'all',
                 'rank'        => (int) ($e['rank'] ?? 0),
                 'is_active'   => $isActive,
+                'plugin_crm_funis_id' => (int) ($e['funil'] ?? 0) ?: \GlpiPlugin\Crm\Funil::default(),
             ], ['id' => (int) $id]);
         }
         $new = (array) ($_POST['nova'] ?? []);
@@ -78,6 +80,7 @@ if (isset($_POST['section'])) {
                 'scope'       => isset(Etapa::SCOPES[$new['scope'] ?? '']) ? $new['scope'] : 'all',
                 'rank'        => (int) ($new['rank'] ?? 99),
                 'is_active'   => 1,
+                'plugin_crm_funis_id' => (int) ($new['funil'] ?? 0) ?: \GlpiPlugin\Crm\Funil::default(),
             ]);
             $active++;
         }
@@ -133,7 +136,7 @@ if ($tab === 'perfil') {
 // ---- regras de alerta
 if ($tab === 'alertas' && $admin) {
     $rules = Settings::alertRules();
-    echo "<form method='post' action='$self' class='card'><div class='card-header'><h3 class='card-title'>Alertas por tipo de evento</h3></div>$csrf<input type='hidden' name='section' value='alertas'>"
+    echo "<form method='post' action='$self' class='card'><div class='card-header'><h3 class='card-title'>Alertas por tipo de evento</h3><div class='ms-auto'><label class='form-check form-switch m-0'><input class='form-check-input' type='checkbox' name='alerts_on'" . $check(Settings::alertsOn()) . "><span class='form-check-label fw-bold'>Avisos ligados (som, pop-up e e-mail)</span></label></div></div>$csrf<input type='hidden' name='section' value='alertas'>"
         . "<div class='table-responsive'><table class='table table-vcenter card-table'><thead><tr><th>Evento</th><th class='text-center'>Ativo</th><th class='text-center'>Som</th><th>Toque</th><th class='text-center'>Pop-up</th><th></th></tr></thead><tbody>";
     $group = '';
     foreach (Alerta::EVENTS as $key => $event) {
@@ -165,20 +168,22 @@ if ($tab === 'alertas' && $admin) {
 // ---- etapas
 if ($tab === 'etapas' && $admin) {
     $scopeOpts = fn (string $sel): string => implode('', array_map(fn ($k, $l) => "<option value='$k'" . ($sel === $k ? ' selected' : '') . '>' . Menu::e($l) . '</option>', array_keys(Etapa::SCOPES), Etapa::SCOPES));
+    $funilOpts = fn (int $sel): string => implode('', array_map(fn ($f) => "<option value='" . (int) $f['id'] . "'" . ((int) $f['id'] === $sel ? ' selected' : '') . '>' . Menu::e($f['name']) . '</option>', \GlpiPlugin\Crm\Funil::all(false)));
     $kindOpts = fn (string $sel): string => implode('', array_map(fn ($k, $l) => "<option value='$k'" . ($sel === $k ? ' selected' : '') . '>' . Menu::e($l) . '</option>', array_keys(Etapa::KINDS), Etapa::KINDS));
     echo "<form method='post' action='$self' class='card'><div class='card-header'><h3 class='card-title'>Etapas do funil</h3></div>$csrf<input type='hidden' name='section' value='etapas'>"
-        . "<div class='table-responsive'><table class='table table-vcenter card-table'><thead><tr><th style='width:90px'>Ordem</th><th>Nome</th><th>Tipo (alerta)</th><th>Vale para</th><th style='width:140px'>Probabilidade (%)</th><th class='text-center'>Ativa</th></tr></thead><tbody>";
+        . "<div class='table-responsive'><table class='table table-vcenter card-table'><thead><tr><th style='width:90px'>Ordem</th><th>Nome</th><th>Funil</th><th>Tipo (alerta)</th><th>Vale para</th><th style='width:140px'>Probabilidade (%)</th><th class='text-center'>Ativa</th></tr></thead><tbody>";
     foreach (Etapa::rows() as $e) {
         $id = (int) $e['id'];
         echo "<tr><td><input class='form-control' type='number' name='etapas[$id][rank]' value='" . (int) $e['rank'] . "'></td>"
             . "<td><input class='form-control' name='etapas[$id][name]' value='" . Menu::e($e['name']) . "' required></td>"
+            . "<td><select class='form-select' name='etapas[$id][funil]'>" . $funilOpts((int) $e['plugin_crm_funis_id']) . "</select></td>"
             . "<td><select class='form-select' name='etapas[$id][kind]'>" . $kindOpts((string) $e['kind']) . "</select></td>"
             . "<td><select class='form-select' name='etapas[$id][scope]'>" . $scopeOpts((string) $e['scope']) . "</select></td>"
             . "<td><input class='form-control' type='number' min='0' max='100' name='etapas[$id][probability]' value='" . (int) $e['probability'] . "'></td>"
             . "<td class='text-center'><label class='form-check form-switch d-inline-block m-0'><input class='form-check-input' type='checkbox' name='etapas[$id][active]'" . $check((bool) $e['is_active']) . "></label></td></tr>";
     }
     echo "<tr class='crm-group-row'><td colspan='6'>Nova etapa</td></tr><tr><td><input class='form-control' type='number' name='nova[rank]' value='" . (count(Etapa::rows()) + 1) . "'></td>"
-        . "<td><input class='form-control' name='nova[name]' placeholder='Ex.: Proposta enviada'></td><td><select class='form-select' name='nova[kind]'>" . $kindOpts('negociacao') . "</select></td><td><select class='form-select' name='nova[scope]'>" . $scopeOpts('all') . "</select></td>"
+        . "<td><input class='form-control' name='nova[name]' placeholder='Ex.: Proposta enviada'></td><td><select class='form-select' name='nova[funil]'>" . $funilOpts(0) . "</select></td><td><select class='form-select' name='nova[kind]'>" . $kindOpts('negociacao') . "</select></td><td><select class='form-select' name='nova[scope]'>" . $scopeOpts('all') . "</select></td>"
         . "<td><input class='form-control' type='number' min='0' max='100' name='nova[probability]' value='50'></td><td></td></tr>";
     echo "</tbody></table></div><div class='card-body border-top form-hint'>O <b>tipo</b> define o alerta disparado quando a oportunidade entra na etapa; a etapa do tipo <b>Fechamento</b> dispara o aviso de fechamento e a pergunta sobre o ciclo financeiro. <b>Vale para</b> restringe a etapa a clientes públicos ou privados (ex.: análise do edital). A <b>probabilidade</b> pondera o valor da oportunidade na previsão do dashboard. Etapas desativadas somem do funil, mas as conversas nelas continuam salvas.</div>"
         . "<div class='card-footer text-end'><button class='btn btn-primary'>Salvar etapas</button></div></form>";

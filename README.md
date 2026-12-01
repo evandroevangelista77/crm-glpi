@@ -95,3 +95,9 @@ Se o plugin **Ciclo Financeiro** estiver ativo, o aviso de fechamento abre um ci
 ## Licença
 
 GPLv3+. Veja [LICENSE](LICENSE).
+
+## Recursos da 0.11.0 (comparação com CRMs de mercado)
+
+Atividades e próxima ação · Agenda e calendário iCalendar (Google Agenda/Outlook) · Automações por evento e por tempo · Roleta de atendentes · Follow-up e recuperação de vendas · Modelos de WhatsApp e e-mail · E-mail e notas internas na oportunidade · Campanhas com opt-out · Metas e comissões · Motivos de perda cadastrados · Análise do funil (previsão por mês, conversão, tempo por etapa) · Contas e contatos · Importação e exportação de CSV e duplicados · Campos personalizados e etiquetas · Vários funis · Proposta em PDF com aceite online · App de celular (PWA) · IA pronta e desligada.
+
+A rotina agendada `CrmRotina` (Configurar → Ações automáticas) roda a cada 5 minutos. Detalhes de cada recurso no CHANGELOG.

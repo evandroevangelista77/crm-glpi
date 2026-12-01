@@ -1,0 +1,13 @@
+P="sudo -u www-data php /tmp/snap2.php"
+$P n_funil crm funil.php '{}'
+$P n_ficha crm oportunidade.php '{"id":136}'
+$P n_atividades crm atividades.php '{"v":"todas","user":0}'
+$P n_agenda crm agenda.php '{"user":0}'
+$P n_auto crm admin.php '{"tab":"automacoes"}'
+$P n_auto_edit crm admin.php '{"tab":"automacoes","edit":1}'
+$P n_modelos crm admin.php '{"tab":"modelos"}'
+$P n_analise crm analise.php '{}'
+$P n_metas crm metas.php '{}'
+$P n_contas crm contas.php '{}'
+$P n_campanhas crm campanhas.php '{}'
+$P n_ia crm admin.php '{"tab":"ia"}'

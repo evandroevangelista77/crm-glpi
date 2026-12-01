@@ -23,6 +23,8 @@ class Alerta extends Base
         'perda'         => ['label' => 'Oportunidade perdida', 'group' => 'Vendas', 'icon' => 'ti-circle-x', 'color' => '#ef4444', 'tone' => 'low'],
         'mensagem'      => ['label' => 'Nova mensagem do cliente', 'group' => 'Atendimento', 'icon' => 'ti-message-2', 'color' => '#3b82f6', 'tone' => 'soft'],
         'atribuida'     => ['label' => 'Conversa atribuída a você', 'group' => 'Atendimento', 'icon' => 'ti-user-check', 'color' => '#6366f1', 'tone' => 'ping'],
+        'atividade'     => ['label' => 'Atividade vencendo ou atrasada', 'group' => 'Atendimento', 'icon' => 'ti-calendar-due', 'color' => '#f59e0b', 'tone' => 'double'],
+        'proposta'      => ['label' => 'Proposta aceita ou recusada', 'group' => 'Vendas', 'icon' => 'ti-file-check', 'color' => '#22c55e', 'tone' => 'cash'],
         'parada'        => ['label' => 'Conversa sem resposta (SLA)', 'group' => 'Atendimento', 'icon' => 'ti-alarm', 'color' => '#ef4444', 'tone' => 'alarm'],
     ];
 
@@ -42,7 +44,7 @@ class Alerta extends Base
     }
 
     /** Grava um evento. O autor é o usuário logado (vazio no webhook). */
-    public static function record(string $type, int $conversaId, string $title, string $body = '', int $etapaId = 0): void
+    public static function record(string $type, int $conversaId, string $title, string $body = '', int $etapaId = 0, int $targetUser = 0): void
     {
         global $DB;
         $DB->insert(self::getTable(), [
@@ -50,6 +52,7 @@ class Alerta extends Base
             'plugin_crm_conversas_id' => $conversaId,
             'plugin_crm_etapas_id'    => $etapaId,
             'users_id'                => (int) Session::getLoginUserID(),
+            'target_users_id'         => $targetUser,
             'title'                   => mb_substr($title, 0, 255),
             'body'                    => mb_substr($body, 0, 255),
             'date'                    => date('Y-m-d H:i:s'),
@@ -73,7 +76,7 @@ class Alerta extends Base
         $me = (int) Session::getLoginUserID();
         $prefs = Preferencia::forUser($me);
         $out = ['ok' => true, 'last' => self::lastId(), 'events' => [], 'popup_seconds' => Settings::popupSeconds(), 'volume' => $prefs['volume']];
-        if ($since <= 0) {
+        if ($since <= 0 || !Settings::alertsOn()) {
             return $out;
         }
         self::checkIdle();
@@ -98,6 +101,9 @@ class Alerta extends Base
             }
             if ((int) $r['users_id'] === $me && $type !== 'parada') {
                 continue; // quem fez a ação não precisa ser avisado
+            }
+            if ((int) ($r['target_users_id'] ?? 0) && (int) $r['target_users_id'] !== $me) {
+                continue; // alerta dirigido a uma pessoa (atividades)
             }
             if ($type === 'atribuida' && (int) $r['users_id_attendant'] !== $me) {
                 continue;

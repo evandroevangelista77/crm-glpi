@@ -28,6 +28,12 @@ class Settings
         return (int) self::get('sla_minutes', '60');
     }
 
+    /** Chave geral dos avisos (som, pop-up e e-mail de atribuição). Desligada: o CRM não avisa ninguém, mas segue registrando o histórico. */
+    public static function alertsOn(): bool
+    {
+        return self::get('alerts_on', '1') === '1';
+    }
+
     public static function popupSeconds(): int
     {
         return max(3, (int) self::get('popup_seconds', '8'));

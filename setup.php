@@ -13,7 +13,7 @@ use GlpiPlugin\Crm\Conversa;
 use GlpiPlugin\Crm\Dashboard;
 use GlpiPlugin\Crm\Menu;
 
-define('PLUGIN_CRM_VERSION', '0.10.0');
+define('PLUGIN_CRM_VERSION', '0.11.1');
 define('PLUGIN_CRM_MIN_GLPI', '11.0.0');
 define('PLUGIN_CRM_MAX_GLPI', '12.0.99');
 
@@ -28,9 +28,10 @@ function plugin_init_crm(): void
     Plugin::registerClass(Dashboard::class);
 
     // o gateway de WhatsApp chama o webhook sem sessão: a assinatura HMAC é a autenticação
-    \Glpi\Http\Firewall::addPluginStrategyForLegacyScripts('crm', '#^/front/webhook\.php$#', \Glpi\Http\Firewall::STRATEGY_NO_CHECK);
+    \Glpi\Http\Firewall::addPluginStrategyForLegacyScripts('crm', '#^/front/(webhook|aceite|agenda\.ics)\.php$#', \Glpi\Http\Firewall::STRATEGY_NO_CHECK);
     // sem sessão, logo sem o token CSRF que o GLPI exige de formulários (o GLPI 11 recusa o POST sem isto)
-    \Glpi\Http\SessionManager::registerPluginStatelessPath('crm', '#^/front/webhook\.php$#');
+    \Glpi\Http\SessionManager::registerPluginStatelessPath('crm', '#^/front/(webhook|aceite|agenda\.ics)\.php$#');
+    Plugin::registerClass(GlpiPlugin\Crm\Rotina::class);
 
     // sessões abertas antes da instalação ainda não têm o direito do plugin
     if (isset($_SESSION['glpiactiveprofile']['id']) && !isset($_SESSION['glpiactiveprofile'][Conversa::$rightname])) {

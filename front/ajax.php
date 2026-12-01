@@ -5,10 +5,16 @@
  */
 
 use GlpiPlugin\Crm\Conversa;
+use GlpiPlugin\Crm\Atividade;
+use GlpiPlugin\Crm\Canal;
+use GlpiPlugin\Crm\Etiqueta;
 use GlpiPlugin\Crm\Lead;
+use GlpiPlugin\Crm\Modelo;
+use GlpiPlugin\Crm\Proposta;
 use GlpiPlugin\Crm\Menu;
 
 Session::checkLoginUser();
+global $DB;
 
 $reply = function (array $data, int $status = 200): void {
     http_response_code($status);
@@ -25,6 +31,87 @@ try {
     $id = (int) ($in['id'] ?? 0);
 
     switch ($in['action'] ?? '') {
+        case 'act_add':
+            $conv = Conversa::load($id, true);
+            $aid = Atividade::add($conv->getID(), $in);
+            $reply(['ok' => true, 'id' => $aid]);
+            return;
+        case 'act_done':
+        case 'act_reopen':
+        case 'act_snooze':
+        case 'act_delete':
+            $act = Atividade::find((int) ($in['act'] ?? 0));
+            if (!$act) {
+                throw new RuntimeException('Atividade não encontrada.', 404);
+            }
+            Conversa::load((int) $act['plugin_crm_conversas_id'], true);
+            match ($in['action']) {
+                'act_done'   => Atividade::finish((int) $act['id']),
+                'act_reopen' => Atividade::reopen((int) $act['id']),
+                'act_snooze' => Atividade::snooze((int) $act['id'], max(1, (int) ($in['days'] ?? 1))),
+                default      => Atividade::remove((int) $act['id']),
+            };
+            $reply(['ok' => true]);
+            return;
+        case 'note':
+            $reply(['ok' => true] + Canal::note(Conversa::load($id, true), (string) ($in['text'] ?? '')));
+            return;
+        case 'email':
+            $conv = Conversa::load($id, true);
+            $subject = (string) ($in['subject'] ?? '');
+            $body = (string) ($in['body'] ?? '');
+            $r = Canal::sendEmail($conv, $subject, $body);
+            $reply(['ok' => true] + $r);
+            return;
+        case 'email_in':
+            $conv = Conversa::load($id, true);
+            Canal::receiveEmail($conv, trim((string) ($in['subject'] ?? '')), trim((string) ($in['body'] ?? '')));
+            $reply(['ok' => true]);
+            return;
+        case 'send_model':
+            $conv = Conversa::load($id, true);
+            $m = Modelo::find((int) ($in['modelo'] ?? 0));
+            if (!$m) {
+                throw new RuntimeException('Modelo não encontrado.', 404);
+            }
+            $reply(['ok' => true, 'result' => Canal::sendModel($conv, $m)]);
+            return;
+        case 'optout':
+            Conversa::load($id, true)->setOptout(!empty($in['on']));
+            $reply(['ok' => true]);
+            return;
+        case 'tag_add':
+            Conversa::load($id, true);
+            $tid = (int) ($in['tag'] ?? 0) ?: Etiqueta::save((string) ($in['name'] ?? ''), (string) ($in['color'] ?? '#3b82f6'));
+            Etiqueta::attach($id, $tid);
+            $reply(['ok' => true]);
+            return;
+        case 'campos_save':
+            Conversa::load($id, true);
+            \GlpiPlugin\Crm\Campo::saveValues($id, (array) ($in['campo'] ?? []));
+            $reply(['ok' => true]);
+            return;
+        case 'tag_del':
+            Conversa::load($id, true);
+            Etiqueta::detach($id, (int) ($in['tag'] ?? 0));
+            $reply(['ok' => true]);
+            return;
+        case 'funil_change':
+            Conversa::load($id, true)->changeFunil((int) ($in['funil'] ?? 0));
+            $reply(['ok' => true]);
+            return;
+        case 'proposta_gen':
+            $pid = Proposta::generate(Conversa::load($id, true), $in);
+            $reply(['ok' => true, 'id' => $pid]);
+            return;
+        case 'proposta_sent':
+            $pp = $DB->request(['FROM' => Proposta::table(), 'WHERE' => ['id' => (int) ($in['proposta'] ?? 0)]])->current();
+            if ($pp) {
+                Conversa::load((int) $pp['plugin_crm_conversas_id'], true);
+                Proposta::markSent((int) $pp['id']);
+            }
+            $reply(['ok' => true]);
+            return;
         case 'lead_status':
             Lead::setStatus($id, (string) ($in['status'] ?? ''));
             $reply(['ok' => true]);
@@ -42,7 +129,7 @@ try {
             $reply(['ok' => true]);
             return;
         case 'board':
-            $reply(Conversa::board());
+            $reply(Conversa::board((int) ($in['funil'] ?? 0)));
             return;
         case 'messages':
             Conversa::load($id);

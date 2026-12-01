@@ -12,9 +12,10 @@ $ok = fn ($l, $v) => print(($v ? 'OK   ' : 'FALHA') . " $l\n");
 $ev = new Evento(); $ev->getFromDB(7);
 $ok('CRM disponível', Leads::crmAvailable());
 $before = countElementsInTable('glpi_plugin_crm_leads', ['event_id' => 7]);
+$pendentes = count(GlpiPlugin\Gestaoeventos\Leads::pending(7));
 echo Leads::sendToCrm($ev), "\n";
-$ok('3 leads chegaram ao CRM', countElementsInTable('glpi_plugin_crm_leads', ['event_id' => 7]) - $before === 3);
-$ok('registros marcados como enviados', countElementsInTable('glpi_plugin_gestaoeventos_registros', ['plugin_gestaoeventos_eventos_id' => 7, 'kind' => 'lead_contato', 'status' => 'enviado_crm']) === 3);
+$ok("$pendentes leads chegaram ao CRM", $pendentes > 0 && countElementsInTable('glpi_plugin_crm_leads', ['event_id' => 7]) - $before === $pendentes);
+$ok('registros marcados como enviados', countElementsInTable('glpi_plugin_gestaoeventos_registros', ['plugin_gestaoeventos_eventos_id' => 7, 'kind' => 'lead_contato', 'status' => 'enviado_crm']) === $pendentes);
 echo Leads::sendToCrm($ev), "\n";
 // conversão
 $lead = $DB->request(['FROM' => 'glpi_plugin_crm_leads', 'WHERE' => ['event_id' => 7], 'LIMIT' => 1])->current();

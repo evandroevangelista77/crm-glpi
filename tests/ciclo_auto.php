@@ -18,6 +18,8 @@ use GlpiPlugin\Crm\{Conversa, Documento, Etapa};
 $throws = function (callable $f) { try { $f(); return null; } catch (Throwable $e) { return $e->getMessage(); } };
 $ok = function ($label, $v) { echo ($v ? 'OK   ' : 'FALHA') . " $label\n"; return $v; };
 if (!Conversa::cicloAvailable()) { echo "Plugin Ciclo indisponível aqui.\n"; exit(2); }
+$prevAuto = GlpiPlugin\Crm\Settings::get('auto_cycle', '1');
+GlpiPlugin\Crm\Settings::set(['auto_cycle' => '1']); // o teste precisa da abertura automática ligada
 
 $maxTicket = (int) $DB->request(['SELECT' => ['MAX' => 'id AS m'], 'FROM' => 'glpi_tickets'])->current()['m'];
 $files = []; $types = [];
@@ -74,4 +76,5 @@ $DB->delete('glpi_plugin_ciclo_documentos', ['plugin_ciclo_ciclos_id' => $cy['id
 $DB->delete('glpi_tickets', ['id' => ['>', $maxTicket]]);
 $DB->update(Conversa::getTable(), ['ciclo_id' => 0], ['id' => $id]);
 (new Conversa())->delete(['id' => $id], true);
+GlpiPlugin\Crm\Settings::set(['auto_cycle' => $prevAuto]);
 echo "limpeza feita\n";

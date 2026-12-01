@@ -10,7 +10,8 @@
     const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL', maximumFractionDigits: 0});
     let data = null;
     let dragging = false;
-    const filter = {q: '', user: '', type: ''};
+    const filter = {q: '', user: '', type: '', tag: ''};
+    let funil = new URLSearchParams(location.search).get('funil') || '';
 
     async function api(action, payload = null) {
         const opts = {credentials: 'same-origin', headers: {'Accept': 'application/json'}};
@@ -20,7 +21,7 @@
             opts.headers['Content-Type'] = 'application/json';
             opts.body = JSON.stringify({action, ...payload});
         } else {
-            url += '?' + new URLSearchParams({action});
+            url += '?' + new URLSearchParams({action, ...(action === 'board' && funil ? {funil} : {})});
         }
         const res = await fetch(url, opts);
         let out;
@@ -73,6 +74,7 @@
 
     const visible = () => data.cards.filter((c) => {
         if (filter.type && c.clientType !== filter.type) return false;
+        if (filter.tag && !(c.tags || []).some((t) => String(t.id) === filter.tag)) return false;
         if (filter.user === 'none' && c.attendantId) return false;
         if (filter.user && filter.user !== 'none' && String(c.attendantId) !== filter.user) return false;
         if (filter.q) {
@@ -104,6 +106,8 @@
                 <span class="crm-age ${ageClass(c)}" title="Última atividade"><i class="ti ti-clock"></i> ${esc(c.ago)}</span>
             </div>
             <div class="crm-deal-value">${c.value ? brl(c.value) : '<span class="text-secondary">Sem valor</span>'}</div>
+            <div class="mt-1">${c.next ? `<span class="crm-next ${c.next.late ? 'late' : ''}" title="${esc(c.next.title)}"><i class="ti ${esc(c.next.icon)}"></i> ${esc(c.next.due)} · ${esc(c.next.title)}</span>` : '<span class="crm-next none"><i class="ti ti-alert-triangle"></i> Sem próxima ação</span>'}</div>
+            ${(c.tags || []).length ? `<div class="crm-tags">${c.tags.map((t) => `<span class="crm-tag" style="--c:${esc(t.color)}">${esc(t.name)}</span>`).join('')}</div>` : ''}
             <div class="crm-deal-msg text-truncate-2">${c.waiting ? '<i class="ti ti-message-circle-exclamation text-warning"></i> ' : ''}${esc(c.subject || c.last) || '<span class="text-secondary">Sem mensagens</span>'}</div>
             <div class="crm-card-meta">${att}
                 <span class="crm-type ${esc(c.clientType)}"><i class="ti ${typeIcon}"></i> ${typeLabel}</span>
@@ -125,6 +129,8 @@
         let html = `<div class="crm-toolbar">
             <div class="crm-search"><i class="ti ti-search"></i><input type="search" class="form-control" placeholder="Buscar contato, empresa ou número" value="${esc(filter.q)}" data-q></div>
             <select class="form-select" style="max-width:170px" data-type><option value="">Todos os clientes</option><option value="privado" ${filter.type === 'privado' ? 'selected' : ''}>Privados</option><option value="publico" ${filter.type === 'publico' ? 'selected' : ''}>Públicos</option></select>
+            ${(data.funis || []).length > 1 ? `<select class="form-select" style="max-width:170px" data-funil>${data.funis.map((f) => `<option value="${f.id}" ${+data.funil === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : ''}
+            ${(data.tags || []).length ? `<select class="form-select" style="max-width:170px" data-tag><option value="">Todas as etiquetas</option>${data.tags.map((t) => `<option value="${t.id}" ${filter.tag === String(t.id) ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}
             <select class="form-select" style="max-width:220px" data-user><option value="">Todos os atendentes</option><option value="none" ${filter.user === 'none' ? 'selected' : ''}>Sem atendente</option>${users}</select>
             <div class="crm-summary">
                 <div><span>Oportunidades</span><strong>${cards.length}</strong></div>
@@ -159,16 +165,11 @@
             toast(`${c.title}: venda registrada.`);
             return window.CRMAlerts ? window.CRMAlerts.won(out, c.title, load) : load();
         }
-        modal('Marcar como perdido', `<p class="mb-2">Qual o motivo da perda de <b>${esc(c.title)}</b>?</p><input class="form-control" placeholder="Ex.: preço, escolheu concorrente, sem retorno" data-reason>`, [
-            {label: 'Cancelar'},
-            {label: 'Marcar como perdido', cls: 'btn-danger', run: async (back) => {
-                const reason = back.querySelector('[data-reason]').value.trim();
-                if (!reason) throw new Error('Informe o motivo da perda.');
-                await api('lost', {id, reason});
-                toast(`${c.title}: marcada como perdida.`);
-                load();
-            }},
-        ]);
+        const reason = await window.CRMAlerts.askLost(c.title, data.motivos);
+        if (!reason) return;
+        await api('lost', {id, reason});
+        toast(`${c.title}: marcada como perdida.`);
+        load();
     }
 
     function bind() {
@@ -176,6 +177,8 @@
         app.querySelector('[data-q]').addEventListener('input', (e) => { filter.q = e.target.value; const pos = e.target.selectionStart; render(); const el = app.querySelector('[data-q]'); el.focus(); el.setSelectionRange(pos, pos); });
         app.querySelector('[data-user]').addEventListener('change', (e) => { filter.user = e.target.value; render(); });
         app.querySelector('[data-type]').addEventListener('change', (e) => { filter.type = e.target.value; render(); });
+        app.querySelector('[data-tag]')?.addEventListener('change', (e) => { filter.tag = e.target.value; render(); });
+        app.querySelector('[data-funil]')?.addEventListener('change', (e) => { funil = e.target.value; history.replaceState(null, '', '?funil=' + funil); load(); });
 
         app.querySelectorAll('.crm-deal').forEach((el) => {
             // clique abre a gaveta com o resumo da oportunidade (a ficha completa é um botão dentro dela)

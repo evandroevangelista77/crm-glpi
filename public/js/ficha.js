@@ -31,7 +31,7 @@
         try { after(await post({action: 'won', id: boot.id})); } catch (e) { fail(e); }
     }));
     document.getElementById('crm-lose')?.addEventListener('click', async () => {
-        const reason = prompt('Qual o motivo da perda?');
+        const reason = window.CRMAlerts ? await window.CRMAlerts.askLost(boot.title, boot.motivos) : prompt('Qual o motivo da perda?');
         if (!reason || !reason.trim()) return;
         try { await post({action: 'lost', id: boot.id, reason: reason.trim()}); reload(); } catch (e) { fail(e); }
     });

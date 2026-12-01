@@ -63,6 +63,7 @@ if (!$conversa->getFromDBByCrit(['numero_wa' => $numero, 'status' => Conversa::O
         'client_type'          => $tipo,
         'numero_wa'            => $numero,
         'plugin_crm_etapas_id' => $etapa,
+        'plugin_crm_funis_id'  => \GlpiPlugin\Crm\Funil::default(),
         'users_id_attendant'   => 0,
         'status'               => Conversa::OPEN,
         'value'                => max(0, (float) ($data['valor'] ?? 0)),
@@ -72,10 +73,14 @@ if (!$conversa->getFromDBByCrit(['numero_wa' => $numero, 'status' => Conversa::O
     $conversa->getFromDB($id);
     GlpiPlugin\Crm\Historico::record($id, 0, (int) $etapa);
     Alerta::record('nova_conversa', $id, Conversa::title($conversa->fields), mb_strimwidth($texto, 0, 120, '…'), (int) $etapa);
+    \GlpiPlugin\Crm\Conta::link($id);
+    \GlpiPlugin\Crm\Roleta::assignNew($id);
+    \GlpiPlugin\Crm\Automacao::fire('nova_entrada', $id);
 } else {
     $id = (int) $conversa->fields['id'];
     $conversa->update(['id' => $id, 'last_message_at' => $now]);
     Alerta::record('mensagem', $id, Conversa::title($conversa->fields), mb_strimwidth($texto, 0, 120, '…'), (int) $conversa->fields['plugin_crm_etapas_id']);
+    \GlpiPlugin\Crm\Automacao::fire('mensagem', $id, ['texto' => $texto]);
 }
 
 (new Mensagem())->add([
@@ -84,6 +89,8 @@ if (!$conversa->getFromDBByCrit(['numero_wa' => $numero, 'status' => Conversa::O
     'body'                    => $texto,
     'wa_message_id'           => $waId,
     'date'                    => $now,
+    'channel'                 => ($data['canal'] ?? '') === 'email' ? 'email' : 'whatsapp',
+    'subject'                 => ($data['canal'] ?? '') === 'email' ? mb_substr((string) ($data['assunto'] ?? ''), 0, 255) : null,
 ]);
 
 crm_reply(200, ['status' => 'ok', 'conversa' => $id]);

@@ -55,6 +55,7 @@ class Etapa extends Base
                         'kind'        => $row['kind'],
                         'probability' => (int) $row['probability'],
                         'scope'       => $row['scope'],
+                        'funil'       => (int) ($row['plugin_crm_funis_id'] ?? 0),
                         'color'       => self::COLORS[count(self::$cache) % count(self::COLORS)],
                     ];
                 }
@@ -64,9 +65,10 @@ class Etapa extends Base
     }
 
     /** Etapas que valem para o tipo de cliente informado (privado ou publico). */
-    public static function forClient(string $clientType): array
+    public static function forClient(string $clientType, int $funilId = 0): array
     {
-        return array_filter(self::all(), fn ($e) => $e['scope'] === 'all' || $e['scope'] === $clientType);
+        $funilId = $funilId ?: Funil::default();
+        return array_filter(self::all(), fn ($e) => ($e['scope'] === 'all' || $e['scope'] === $clientType) && (!$funilId || (int) $e['funil'] === $funilId));
     }
 
     /** Todas as linhas (inclusive inativas), para a tela de configuração. */
@@ -84,6 +86,12 @@ class Etapa extends Base
     /** Primeira etapa do funil: onde entra toda oportunidade nova. */
     public static function first(): int
     {
+        $def = Funil::default();
+        foreach (self::all() as $id => $e) {
+            if (!$def || (int) $e['funil'] === $def) {
+                return (int) $id;
+            }
+        }
         return (int) array_key_first(self::all());
     }
 }
