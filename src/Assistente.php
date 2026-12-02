@@ -492,7 +492,7 @@ class Assistente
             }
         }
         // telas do CRM, sem acerto exato: tenta pelo vocabulário (radicais parecidos); responde o melhor e oferece os parecidos
-        if ($best === '' && $strict && $lenient && ($len = self::lenient($qs))) {
+        if ($best === '' && $strict && $lenient && self::onTopic($f) && ($len = self::lenient($qs))) {
             [$key, $others] = $len;
             [$text, $actions, $chips] = self::render($key);
             $alt = self::chips($others, 2);
@@ -503,6 +503,12 @@ class Assistente
             return null;
         }
         return self::render($best);
+    }
+
+    /** A pergunta fala de algo do CRM? Sem isso, o assistente não "adivinha" por palavras soltas (ex.: previsão do tempo). */
+    private static function onTopic(string $f): bool
+    {
+        return self::anchored($f) || (bool) preg_match('/\b(client\w*|venda\w*|vend\w*|propost\w*|orcament\w*|atividade\w*|agenda|conta\w*|contato\w*|campanha\w*|meta\w*|comiss\w*|etapa\w*|ficha|conversa\w*|whatsapp|alerta\w*|relatorio\w*|dashboard|automac\w*|modelo\w*|importa\w*|exporta\w*|duplicad\w*|etiqueta\w*|campo\w*|motivo\w*|roleta|atendente\w*|negoci\w*|fechamento|ganh\w*|perd\w*|valor|canal|canais|edital|sku|contrato\w*|outlook|office|celular|opt-?out|aceite)\b/', $f);
     }
 
     /** Radicais "parecidos" (mesmo começo): mudar/mudo, fechar/fechamento. */
