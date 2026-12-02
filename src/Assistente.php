@@ -453,6 +453,8 @@ class Assistente
             ['label' => 'Andamento das negociações', 'icon' => 'ti-layout-kanban', 'ask' => 'Como está o andamento das negociações?'],
             ['label' => 'Mais perto de fechar', 'icon' => 'ti-target-arrow', 'ask' => 'Qual cliente está mais próximo de fechar?'],
             ['label' => 'Últimas vendas fechadas', 'icon' => 'ti-circle-check', 'ask' => 'Quais as últimas vendas fechadas?'],
+            ['label' => 'Novas oportunidades', 'icon' => 'ti-sparkles', 'ask' => 'Quais são as novas oportunidades?'],
+            ['label' => 'Maiores oportunidades', 'icon' => 'ti-trophy', 'ask' => 'Quais as maiores oportunidades abertas?'],
             ['label' => 'Ciclos em andamento', 'icon' => 'ti-recycle', 'ask' => 'Quais ciclos financeiros estão em andamento?'],
             ['label' => 'Minhas oportunidades', 'icon' => 'ti-user', 'ask' => 'Quais são as minhas oportunidades?'],
             ['label' => 'Conversas sem resposta', 'icon' => 'ti-message-circle-exclamation', 'ask' => 'Quais conversas estão sem resposta?'],
@@ -757,6 +759,22 @@ class Assistente
         }
         if ($client === '' && $stage && ($data || preg_match('/\b(cards?|clientes?|oportunidades?|negociac\w*)\b/', $f)) && !$howto) {
             return self::byStage($stage);
+        }
+        // novas oportunidades (entradas recentes)
+        if ($client === '' && preg_match('/\b(novas?|recentes?|ultimas?|chegaram|entraram|entrou|surgiram|registradas?)\b.{0,30}\b(oportunidades?|entradas?|negocios?|demandas?)\b|\b(oportunidades?|entradas?|negocios?)\b.{0,30}\b(novas?|recentes?|chegaram|entraram|entrou|surgiram|registradas?)\b/', $f) && !$howto) {
+            return self::newOpps($f);
+        }
+        // últimas vendas / clientes novos = vendas ganhas mais recentes
+        if ($client === '' && preg_match('/\bultimas? vendas?\b|\bvendas? recentes?\b|\bultimos? clientes?\b|\bclientes? novos?\b|\bnovos? clientes?\b|\bvendas? (do|no|nesse|neste|desse|deste) (mes|ano|periodo)\b/', $f)) {
+            return self::closedClients($f);
+        }
+        // maiores oportunidades / maiores clientes
+        if ($client === '' && preg_match('/\b(maiores?|mais valiosas?|maior valor|top)\b.{0,30}\b(oportunidades?|clientes?|negocios?|vendas?|contratos?)\b|\b(oportunidades?|clientes?|negocios?)\b.{0,20}\b(de )?maior valor\b/', $f)) {
+            return self::biggest($f);
+        }
+        // clientes parados / há mais tempo sem contato
+        if (preg_match('/\b(sem contato|sem retorno|sem interacao|esquecid\w*|abandonad\w*|ha mais tempo parad\w*)\b/', $f) && preg_match('/\b(clientes?|oportunidades?|negocios?)\b/', $f)) {
+            return self::stale();
         }
         if (preg_match('/\b(clientes?|empresas?|vendas?|negocios?|oportunidades?|contratos?)\b.{0,25}\b(fechad\w*|fecharam|ganh\w*|concretizad\w*)|\bquem fechou\b|\bfechamos\b|\bfecharam\b|\bfechou\b|\bvendemos\b|\bquanto vendemos\b|\b(total|valor) (de |das |das? )?vend(as|ido|idos)\b|\bvendid[oa]s?\b|\bvendas? (do|no|nos|na|nas|dos)\b/', $f) && !preg_match('/\bciclos?\b/', $f)) {
             if ($client !== '') {
@@ -1323,6 +1341,79 @@ class Assistente
             $text .= '• ' . Conversa::title($r) . ' (' . Conversa::code((int) $r['id']) . ') · cliente falou há ' . Conversa::ago($r['last_message_at']) . "\n";
             if ($i < 4) {
                 $actions[] = ['kind' => 'app', 'label' => mb_substr(Conversa::title($r), 0, 26), 'icon' => 'ti-message-2', 'url' => Menu::url('/front/conversa.php?id=' . (int) $r['id'])];
+            }
+        }
+        return [rtrim($text), $actions];
+    }
+
+    /** Oportunidades que entraram recentemente (padrão: últimos 7 dias; aceita hoje, semana, mês...). */
+    private static function newOpps(string $f): array
+    {
+        $t = Conversa::getTable();
+        [$from, $to, $label] = self::period($f);
+        if (!$from) {
+            [$from, $to, $label] = [date('Y-m-d 00:00:00', strtotime('-7 days')), null, 'nos últimos 7 dias'];
+        }
+        $where = [["$t.date_creation" => ['>=', $from]]];
+        if ($to) {
+            $where[] = ["$t.date_creation" => ['<', $to]];
+        }
+        $rows = self::rows($where, 'date_creation DESC', 200);
+        $link = ['kind' => 'app', 'label' => 'Abrir as entradas', 'icon' => 'ti-inbox', 'url' => Menu::url('/front/entradas.php')];
+        if (!$rows) {
+            return ['Não há oportunidades novas ' . $label . ' entre as que você pode ver.', [$link]];
+        }
+        $etapas = Etapa::all();
+        $open = array_filter($rows, fn ($r) => (int) $r['status'] === Conversa::OPEN);
+        $text = 'Novas oportunidades ' . $label . ': ' . count($rows) . ' no total, ' . count($open) . ' ainda abertas, ' . self::money(array_sum(array_map(fn ($r) => (float) $r['value'], $rows))) . ".\n\n";
+        $actions = [];
+        foreach (array_slice($rows, 0, 8) as $i => $r) {
+            $text .= '• ' . Conversa::title($r) . ' (' . Conversa::code((int) $r['id']) . ') · ' . self::day($r['date_creation']) . ' · ' . ($etapas[(int) $r['plugin_crm_etapas_id']]['name'] ?? '—') . ' · ' . self::money((float) $r['value']) . "\n";
+            if ($i < 4) {
+                $actions[] = self::oppLink($r);
+            }
+        }
+        return [rtrim($text), $actions];
+    }
+
+    /** Maiores oportunidades abertas e maiores vendas ganhas por valor. */
+    private static function biggest(string $f): array
+    {
+        $t = Conversa::getTable();
+        $won = (bool) preg_match('/\b(ganh\w*|fechad\w*|vendas?|contratos?)\b/', $f);
+        $rows = self::rows(["$t.status" => $won ? Conversa::WON : Conversa::OPEN], 'value DESC', 8);
+        $rows = array_values(array_filter($rows, fn ($r) => (float) $r['value'] > 0));
+        if (!$rows) {
+            return ['Não encontrei ' . ($won ? 'vendas ganhas' : 'oportunidades abertas') . ' com valor entre as que você pode ver.', []];
+        }
+        $etapas = Etapa::all();
+        $text = ($won ? 'Maiores vendas ganhas' : 'Maiores oportunidades abertas') . " (por valor):\n\n";
+        $actions = [];
+        foreach ($rows as $i => $r) {
+            $text .= '• ' . Conversa::title($r) . ' (' . Conversa::code((int) $r['id']) . ') · ' . self::money((float) $r['value']) . ($won ? ' · fechada em ' . self::day($r['date_closed']) : ' · ' . ($etapas[(int) $r['plugin_crm_etapas_id']]['name'] ?? '—')) . "\n";
+            if ($i < 4) {
+                $actions[] = self::oppLink($r);
+            }
+        }
+        return [rtrim($text), $actions];
+    }
+
+    /** Oportunidades abertas há mais tempo sem movimentação. */
+    private static function stale(): array
+    {
+        $t = Conversa::getTable();
+        $rows = self::rows(["$t.status" => Conversa::OPEN], 'date_mod ASC', 8);
+        if (!$rows) {
+            return ['Não há oportunidades abertas entre as que você pode ver.', []];
+        }
+        $etapas = Etapa::all();
+        $text = "Oportunidades abertas há mais tempo sem movimentação:\n\n";
+        $actions = [];
+        foreach ($rows as $i => $r) {
+            $days = max(0, (int) floor((time() - strtotime((string) $r['date_mod'])) / 86400));
+            $text .= '• ' . Conversa::title($r) . ' (' . Conversa::code((int) $r['id']) . ') · ' . $days . ' dia(s) parada · ' . ($etapas[(int) $r['plugin_crm_etapas_id']]['name'] ?? '—') . ' · ' . self::money((float) $r['value']) . "\n";
+            if ($i < 4) {
+                $actions[] = self::oppLink($r);
             }
         }
         return [rtrim($text), $actions];

@@ -41,6 +41,11 @@ $cases = [
     'Por que o CRM não mostra nenhum aviso?' => 'chave geral',
     'Quais alertas o CRM envia?' => 'chave geral',
     'Como cadastro os motivos de perda?' => 'Motivos de perda',
+    'Quais as últimas vendas?' => 'vendas fechadas',
+    'Quais são as novas oportunidades?' => 'Novas oportunidades',
+    'Quais as maiores oportunidades abertas?' => 'Maiores oportunidades',
+    'Quais clientes novos tivemos?' => 'vendas fechadas',
+    'Quais oportunidades estão há mais tempo sem contato?' => 'sem movimentação',
 ];
 foreach ($cases as $q => $needle) {
     $r = Assistente::answer($q, true);
