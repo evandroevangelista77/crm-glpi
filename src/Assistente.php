@@ -769,11 +769,11 @@ class Assistente
             return self::closedClients($f);
         }
         // maiores oportunidades / maiores clientes
-        if ($client === '' && preg_match('/\b(maiores?|mais valiosas?|maior valor|top)\b.{0,30}\b(oportunidades?|clientes?|negocios?|vendas?|contratos?)\b|\b(oportunidades?|clientes?|negocios?)\b.{0,20}\b(de )?maior valor\b/', $f)) {
+        if ($client === '' && preg_match('/\b(maior(?:es)?|menor(?:es)?|mais valios[ao]s?|maior valor|top)\b.{0,30}\b(oportunidades?|clientes?|negocios?|vendas?|contratos?)\b|\b(oportunidades?|clientes?|negocios?)\b.{0,20}\b(de )?maior valor\b/', $f)) {
             return self::biggest($f);
         }
         // clientes parados / há mais tempo sem contato
-        if (preg_match('/\b(sem contato|sem retorno|sem interacao|esquecid\w*|abandonad\w*|ha mais tempo parad\w*)\b/', $f) && preg_match('/\b(clientes?|oportunidades?|negocios?)\b/', $f)) {
+        if (preg_match('/\b(sem contato|sem retorno|sem interacao|esquecid\w*|abandonad\w*|ha mais tempo parad\w*|mais antig\w*|mais velh\w*)\b/', $f) && preg_match('/\b(clientes?|oportunidades?|negocios?)\b/', $f)) {
             return self::stale();
         }
         if (preg_match('/\b(clientes?|empresas?|vendas?|negocios?|oportunidades?|contratos?)\b.{0,25}\b(fechad\w*|fecharam|ganh\w*|concretizad\w*)|\bquem fechou\b|\bfechamos\b|\bfecharam\b|\bfechou\b|\bvendemos\b|\bquanto vendemos\b|\b(total|valor) (de |das |das? )?vend(as|ido|idos)\b|\bvendid[oa]s?\b|\bvendas? (do|no|nos|na|nas|dos)\b/', $f) && !preg_match('/\bciclos?\b/', $f)) {
@@ -813,6 +813,10 @@ class Assistente
             return self::hot();
         }
         if (preg_match('/\bpipeline\b|\bprevisao (ponderada|de vendas|de receita|do funil|comercial)\b/', $f) || (preg_match('/\b(em aberto|abert[oa]s?|funil)\b/', $f) && preg_match('/\b(quanto|quantas?|quantos?|valor|total)\b/', $f))) {
+            return self::funnel();
+        }
+        // pergunta de dados sobre o funil/clientes que nada acima pegou: panorama do funil (melhor que uma resposta de manual fora de lugar)
+        if (preg_match('/\b(quanto|quantos|quantas)\b|\bquais (clientes|oportunidades|negociacoes) (estao|tem|ha|existem)\b|\b(mais|menos) (clientes|cards|oportunidades)\b|\bqual (o )?(valor|total)\b/', $f) && preg_match('/\b(funil|clientes?|oportunidades?|negociac\w*|pipeline)\b/', $f) && !preg_match('/\b(como|onde|por que|porque|posso|significa|configur\w*|cadastr\w*|cri[ao]\w*)\b/', $f)) {
             return self::funnel();
         }
         return null;
@@ -1381,13 +1385,14 @@ class Assistente
     {
         $t = Conversa::getTable();
         $won = (bool) preg_match('/\b(ganh\w*|fechad\w*|vendas?|contratos?)\b/', $f);
-        $rows = self::rows(["$t.status" => $won ? Conversa::WON : Conversa::OPEN], 'value DESC', 8);
+        $small = (bool) preg_match('/\bmenor(es)?\b/', $f);
+        $rows = self::rows(["$t.status" => $won ? Conversa::WON : Conversa::OPEN, ["$t.value" => ['>', 0]]], $small ? 'value ASC' : 'value DESC', 8);
         $rows = array_values(array_filter($rows, fn ($r) => (float) $r['value'] > 0));
         if (!$rows) {
             return ['Não encontrei ' . ($won ? 'vendas ganhas' : 'oportunidades abertas') . ' com valor entre as que você pode ver.', []];
         }
         $etapas = Etapa::all();
-        $text = ($won ? 'Maiores vendas ganhas' : 'Maiores oportunidades abertas') . " (por valor):\n\n";
+        $text = ($small ? ($won ? 'Menores vendas ganhas' : 'Menores oportunidades abertas') : ($won ? 'Maiores vendas ganhas' : 'Maiores oportunidades abertas')) . " (por valor):\n\n";
         $actions = [];
         foreach ($rows as $i => $r) {
             $text .= '• ' . Conversa::title($r) . ' (' . Conversa::code((int) $r['id']) . ') · ' . self::money((float) $r['value']) . ($won ? ' · fechada em ' . self::day($r['date_closed']) : ' · ' . ($etapas[(int) $r['plugin_crm_etapas_id']]['name'] ?? '—')) . "\n";

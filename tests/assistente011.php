@@ -44,6 +44,7 @@ $cases = [
     'Quais as últimas vendas?' => 'vendas fechadas',
     'Quais são as novas oportunidades?' => 'Novas oportunidades',
     'Quais as maiores oportunidades abertas?' => 'Maiores oportunidades',
+    'qual o maior cliente do funil ?' => 'Maiores oportunidades',
     'Quais clientes novos tivemos?' => 'vendas fechadas',
     'Quais oportunidades estão há mais tempo sem contato?' => 'sem movimentação',
 ];
